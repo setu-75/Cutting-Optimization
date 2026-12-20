@@ -39,7 +39,7 @@
             --accent-text: #141a08;
             --danger: #E2583F;
             --danger-bg: rgba(226, 88, 63, 0.14);
-            --success: #4FAE7E;
+            --success: #c8f169;
             --font-ui: "Inter", sans-serif;
             --font-mono: "IBM Plex Mono", "SFMono-Regular", Menlo, Consolas, monospace;
         }
@@ -462,7 +462,7 @@
         #excel-viewer { position: fixed; inset: 0; z-index: 1100; display: none; align-items: center; justify-content: center; background: rgba(5, 5, 5, 0.72); }
         #excel-viewer.open { display: flex; }
         .xv-panel { width: min(1240px, 96vw); height: 88vh; display: flex; flex-direction: column; background: #fff; border-radius: 6px; overflow: hidden; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6); color: #111; }
-        .xv-title { background: #217346; color: #fff; padding: 0.55rem 0.9rem; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+        .xv-title { background: #c8f169; color: #141a08; padding: 0.55rem 0.9rem; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
         .xv-x { background: transparent; border: 0; color: #fff; font-size: 1.5rem; line-height: 1; cursor: pointer; padding: 0 0.3rem; }
         .xv-body { flex: 1; overflow: auto; background: #fff; }
         .xv-grid { border-collapse: collapse; font-family: Calibri, "Segoe UI", Arial, sans-serif; font-size: 14px; }
@@ -475,8 +475,8 @@
         .xv-foot { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 0.6rem 0.9rem; background: #f3f3f3; border-top: 1px solid #d0d7de; font-size: 0.85rem; color: #444; }
         .xv-btn { border: 1px solid #b6bfc8; background: #fff; color: #111; padding: 0.4rem 1rem; border-radius: 4px; cursor: pointer; font-weight: 600; }
         .xv-btn:hover { background: #eef1f4; }
-        .xv-btn-green { background: #217346; border-color: #217346; color: #fff; }
-        .xv-btn-green:hover { background: #1a5c38; }
+        .xv-btn-green { background: #c8f169; border-color: #c8f169; color: #141a08; }
+        .xv-btn-green:hover { background: #c8f169; }
         .xv-actions { display: flex; gap: 0.5rem; }
         .striped-row { background-color: var(--panel-3); }
 
@@ -1269,7 +1269,7 @@ body{background-image:radial-gradient(900px 520px at 15% -5%,rgba(200,241,105,.1
 /* ===== 3D vibe (medium): depth + tilt + parallax — appended block 2026-11-21 ===== */
 .d3-bg{position:fixed;inset:-18% -10%;pointer-events:none;z-index:0;will-change:transform}
 .d3-bg-a{background:radial-gradient(600px 420px at 18% 12%,rgba(200,241,105,.10),transparent 65%),radial-gradient(700px 500px at 85% 30%,rgba(200,241,105,.08),transparent 65%)}
-.d3-bg-b{background:radial-gradient(520px 380px at 75% 78%,rgba(200,241,105,.07),transparent 65%),radial-gradient(640px 460px at 12% 85%,rgba(80,170,140,.06),transparent 65%)}
+.d3-bg-b{background:radial-gradient(520px 380px at 75% 78%,rgba(200,241,105,.07),transparent 65%),radial-gradient(640px 460px at 12% 85%,rgba(200,241,105,.06),transparent 65%)}
 .container{position:relative;z-index:1}
 .params-grid>div,.summary-card,.developer-info{box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 -1px 0 rgba(0,0,0,.35),0 18px 36px rgba(0,0,0,.42),0 4px 10px rgba(0,0,0,.30)}
 .developer-info{justify-self:end;width:fit-content}
@@ -1278,13 +1278,13 @@ body{background-image:radial-gradient(900px 520px at 15% -5%,rgba(200,241,105,.1
 .d3-glare{position:relative;overflow:hidden}
 .d3-glare::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(420px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.13),transparent 45%);opacity:0;transition:opacity .25s ease}
 .d3-glare:hover::after{opacity:1}
-button,.btn,select{background-image:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 45%,rgba(0,0,0,.16));box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 -2px 0 rgba(0,0,0,.28),0 3px 0 rgba(0,0,0,.35),0 7px 14px rgba(0,0,0,.35)}
+button,.btn,select{background-image:none;box-shadow:none}
 button,.btn{transition:transform .07s ease,box-shadow .15s ease,filter .15s ease}
-button:hover,.btn:hover{filter:brightness(1.08)}
-button:active,.btn:active{transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -1px 0 rgba(0,0,0,.25),0 1px 0 rgba(0,0,0,.35),0 3px 7px rgba(0,0,0,.35)}
+button:hover,.btn:hover{filter:none}
+button:active,.btn:active{transform:translateY(1px);box-shadow:none}
 select:focus{outline:2px solid rgba(200,241,105,.55);outline-offset:1px}
 .version-switcher{justify-self:start;width:fit-content;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.05);border-radius:10px;padding:4px;box-shadow:inset 0 2px 8px rgba(0,0,0,.5),0 1px 0 rgba(255,255,255,.04)}
-.version-switcher button.active{background-image:linear-gradient(180deg,rgba(0,0,0,.22),rgba(255,255,255,.04) 55%,rgba(255,255,255,.10));box-shadow:inset 0 2px 6px rgba(0,0,0,.45),inset 0 -1px 0 rgba(255,255,255,.12),0 1px 0 rgba(0,0,0,.3);transform:translateY(1px)}
+.version-switcher button.active{background:#c8f169;background-image:none;color:#141a08;box-shadow:none}
 #angle-optimization-btn:hover,#plate-optimization-btn:hover,#free-version-btn:hover,#paid-version-btn:hover{transform:translateY(-3px) scale(1.06);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 -2px 0 rgba(0,0,0,.28),0 5px 0 rgba(0,0,0,.35),0 12px 20px rgba(0,0,0,.45)}
 @media (max-width:1024px){.version-switcher{justify-self:center}}
 #d3-badge{position:fixed;left:14px;bottom:14px;z-index:99995;background:linear-gradient(160deg,#ffffff,#f2f9df);color:#141a08;border:1.5px solid rgba(168,217,78,.55);border-radius:999px;padding:7px 14px;font:600 13px/1.2 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;box-shadow:0 10px 26px rgba(0,0,0,.45);pointer-events:none}
@@ -1516,8 +1516,8 @@ body.d3-busy .d3-glowbleed{box-shadow:inset 0 0 44px rgba(200,241,105,.45),inset
   var THEMES = [
     { accent: "#c8f169", dark: "#c8f169", text: "#141a08" },
     { accent: "#c8f169", dark: "#c8f169", text: "#141a08" },
-    { accent: "#4FAE7E", dark: "#35855C", text: "#06170E" },
-    { accent: "#c8f169", dark: "#c8f169", text: "#ffffff" }
+    { accent: "#c8f169", dark: "#c8f169", text: "#141a08" },
+    { accent: "#c8f169", dark: "#c8f169", text: "#141a08" }
   ];
   var themeIdx = 0;
   try { themeIdx = parseInt(localStorage.getItem("co-accent") || "0", 10) || 0; } catch (e) {}
@@ -1560,7 +1560,7 @@ body.d3-busy .d3-glowbleed{box-shadow:inset 0 0 44px rgba(200,241,105,.45),inset
   document.body.insertBefore(cv, document.body.firstChild);
   var ctx = cv.getContext("2d");
   var W = 0, H = 0, plants = [], falling = [];
-  var LEAF_GREENS = ["#4FAE7E", "#5FBF8F", "#3E9B6C", "#6FCF97"];
+  var LEAF_GREENS = ["#c8f169", "#c8f169", "#c8f169", "#c8f169"];
   var FLOWER_COLS = ["#c8f169", "#c8f169", "#c8f169", "#c8f169", "#FDFDFD"];
   function clamp01(v){ return v < 0 ? 0 : v > 1 ? 1 : v; }
   function smooth(v){ v = clamp01(v); return v * v * (3 - 2 * v); }
@@ -1648,8 +1648,8 @@ body.d3-busy .d3-glowbleed{box-shadow:inset 0 0 44px rgba(200,241,105,.45),inset
     lastT = now;
     ctx.clearRect(0, 0, W, H);
     var grd = ctx.createLinearGradient(0, H - 210, 0, H);
-    grd.addColorStop(0, "rgba(79,174,126,0)");
-    grd.addColorStop(1, "rgba(79,174,126,0.10)");
+    grd.addColorStop(0, "rgba(200,241,105,0)");
+    grd.addColorStop(1, "rgba(200,241,105,0.10)");
     ctx.fillStyle = grd; ctx.fillRect(0, H - 210, W, 210);
     plants.forEach(function(p, pi){
       var a = (now - p.born) / p.dur;
@@ -1771,7 +1771,7 @@ body.d3-busy .d3-glowbleed{box-shadow:inset 0 0 44px rgba(200,241,105,.45),inset
     if (!anchor) return;
     var r = anchor.getBoundingClientRect();
     var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    var cols = ["#c8f169", "#c8f169", "#4FAE7E", "#c8f169", "#ffffff"];
+    var cols = ["#c8f169", "#c8f169", "#c8f169", "#c8f169", "#ffffff"];
     for (var i = 0; i < 26; i++) {
       var s = document.createElement("div");
       s.className = "d3-burst";
@@ -1866,6 +1866,16 @@ tbody tr:hover{background-color:#1c1c20!important}
 .mc-shape .ic{color:#7da832}
 .mc-shape.sel{background:#f2f9df;box-shadow:inset 0 -3px 0 #c8f169;color:#2c3d10}
 .mc-row input,.mc-row select{color:#000!important;-webkit-text-fill-color:#000;background:#fff!important}
+</style>
+<style id="solid-lime-2026-12-20">
+/* Solid lime only: no emerald, no shaded/gradient buttons in any state. */
+:root{--accent:#c8f169!important;--accent-dark:#c8f169!important;--accent-text:#141a08!important;--success:#c8f169!important}
+button,.btn,select,button:hover,button:active,button:focus,.btn:hover,.btn:active,.btn:focus{background-image:none!important;filter:none!important}
+.btn-primary,.btn-primary:hover:not(:disabled),.btn-primary:active:not(:disabled),.btn-primary:focus:not(:disabled),.btn-primary:disabled,#metalCalcBtn,#metalCalcBtn:hover,#metalCalcBtn:active,#metalCalcBtn:focus,.xv-btn-green,.xv-btn-green:hover,.xv-btn-green:active{background:#c8f169!important;background-image:none!important;color:#141a08!important;border-color:#c8f169!important;box-shadow:none!important;filter:none!important}
+.btn-deep{background:#141414!important;background-image:none!important;color:#c8f169!important;border:1px solid #c8f169!important;box-shadow:none!important}
+.btn-deep:hover:not(:disabled),.btn-deep:active:not(:disabled),.btn-deep:focus:not(:disabled){background:#c8f169!important;color:#141a08!important;box-shadow:none!important}
+.version-switcher button.active,.version-switcher button.active:hover,.mc-shape.sel{background:#c8f169!important;background-image:none!important;color:#141a08!important;box-shadow:none!important}
+#d3-theme-btn,#d3-theme-btn::after{background:#c8f169!important;background-image:none!important;box-shadow:none!important}
 </style>
 </body>
 </html>
