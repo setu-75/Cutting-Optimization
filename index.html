@@ -1787,6 +1787,7 @@ body.d3-busy .d3-glowbleed{box-shadow:inset 0 0 44px rgba(240,169,59,.45),inset 
 .mc-row label{flex:1;font-size:15px}
 .mc-row input,.mc-row select{width:150px;padding:11px;border:1px solid #bdbdbd;border-radius:6px;font-size:16px;box-sizing:border-box;background:#fff;color:#000!important;-webkit-text-fill-color:#000}
 .mc-row .unit{width:34px;color:#757575;font-size:13px}
+.mc-auto{background:#1565c0;color:#fff;border:0;border-radius:6px;padding:8px 10px;cursor:pointer;font-size:13px;font-weight:700}
 .mc-result{background:#1565c0;color:#fff;border-radius:10px;padding:16px;line-height:1.9;font-size:16px}
 .mc-result b{font-size:22px}
 </style>
@@ -1799,22 +1800,28 @@ body.d3-busy .d3-glowbleed{box-shadow:inset 0 0 44px rgba(240,169,59,.45),inset 
 <div id="mcFields"></div>
 <div class="mc-row"><label>Length</label><input id="mcLen" type="number" value="1000"><span class="unit">mm</span></div>
 <div class="mc-row"><label>Quantity</label><input id="mcQty" type="number" value="1"><span class="unit">pcs</span></div>
+<div class="mc-row"><label>Unit Weight</label><input id="mcUnit" type="number" step="any" min="0"><span class="unit">kg/m</span><button class="mc-auto" type="button" onclick="mcUnitReset()" title="Use calculated unit weight">Auto</button></div>
 <div class="mc-row"><label>Price</label><input id="mcPrice" type="number" value="0"><span class="unit">/kg</span></div>
 <div class="mc-result" id="mcOut"></div>
 </div></div></div>
 <script>
 const mcShapes={angle:['Angle','∟',[['Leg A',75],['Leg B',75],['Thickness',6]]],plate:['Plate / Sheet','▭',[['Width',1000],['Thickness',6]]],round:['Round Bar','●',[['Diameter',20]]],square:['Square Bar','■',[['Side',20]]],hex:['Hex Bar','⬡',[['Across Flats',24]]],pipe:['Round Pipe','◎',[['Outer Dia',48],['Thickness',3]]],sqpipe:['Profile Pipe','▣',[['Width',50],['Height',50],['Thickness',3]]],channel:['Channel','⊂',[['Height',100],['Flange Width',50],['Web t',5],['Flange t',7]]],beam:['I-Beam','I',[['Height',200],['Flange Width',100],['Web t',6],['Flange t',9]]]};
-let mcType='angle';
+let mcType='angle',mcUnitManual=false;
 const mcSvg={angle:'<path d="M70 20 V110 H160" fill="none" stroke="#1565c0" stroke-width="16"/>',plate:'<rect x="30" y="55" width="170" height="18" fill="#90caf9" stroke="#1565c0"/>',round:'<circle cx="115" cy="65" r="42" fill="#90caf9" stroke="#1565c0" stroke-width="3"/>',square:'<rect x="72" y="22" width="86" height="86" fill="#90caf9" stroke="#1565c0" stroke-width="3"/>',hex:'<polygon points="115,18 156,42 156,90 115,114 74,90 74,42" fill="#90caf9" stroke="#1565c0" stroke-width="3"/>',pipe:'<circle cx="115" cy="65" r="44" fill="none" stroke="#1565c0" stroke-width="12"/>',sqpipe:'<rect x="68" y="22" width="94" height="88" fill="none" stroke="#1565c0" stroke-width="12"/>',channel:'<path d="M160 25 H75 V105 H160" fill="none" stroke="#1565c0" stroke-width="15"/>',beam:'<path d="M60 25 H170 M115 25 V105 M60 105 H170" stroke="#1565c0" stroke-width="15" fill="none"/>'};
-function mcRender(){document.getElementById('mcGrid').innerHTML=Object.entries(mcShapes).map(([k,v])=>`<button class="mc-shape ${k==mcType?'sel':''}" onclick="mcType='${k}';mcRender()"><span class="ic">${v[1]}</span>${v[0]}</button>`).join('');
+function mcRender(){document.getElementById('mcGrid').innerHTML=Object.entries(mcShapes).map(([k,v])=>`<button class="mc-shape ${k==mcType?'sel':''}" onclick="mcType='${k}';mcUnitManual=false;mcRender()"><span class="ic">${v[1]}</span>${v[0]}</button>`).join('');
 document.getElementById('mcTitle').textContent=mcShapes[mcType][0];
 document.getElementById('mcDiagram').innerHTML=`<svg width="230" height="130" viewBox="0 0 230 130">${mcSvg[mcType]}</svg>`;
 document.getElementById('mcFields').innerHTML=mcShapes[mcType][2].map((f,i)=>`<div class="mc-row"><label>${f[0]}</label><input id="mcF${i}" type="number" value="${f[1]}" oninput="mcCalc()"><span class="unit">mm</span></div>`).join('');mcCalc()}
 function mcCalc(){let v=i=>+document.getElementById('mcF'+i).value||0,area=0,t=mcType;
 if(t=='angle')area=(v(0)+v(1)-v(2))*v(2);else if(t=='plate')area=v(0)*v(1);else if(t=='round')area=Math.PI*v(0)**2/4;else if(t=='square')area=v(0)**2;else if(t=='hex')area=0.866*v(0)**2;else if(t=='pipe')area=Math.PI*(v(0)**2-(v(0)-2*v(1))**2)/4;else if(t=='sqpipe')area=v(0)*v(1)-(v(0)-2*v(2))*(v(1)-2*v(2));else if(t=='channel')area=v(0)*v(2)+2*(v(1)-v(2))*v(3);else if(t=='beam')area=(v(0)-2*v(3))*v(2)+2*v(1)*v(3);
-let kgm=area*(+document.getElementById('mcMat').value)/1e6,len=+document.getElementById('mcLen').value||0,qty=+document.getElementById('mcQty').value||0,price=+document.getElementById('mcPrice').value||0,total=kgm*len/1000*qty;
-document.getElementById('mcOut').innerHTML=`Weight of 1 m: <b>${kgm.toFixed(3)} kg</b><br>Weight of 1 pc: ${(kgm*len/1000).toFixed(3)} kg<br>Total weight: <b>${total.toFixed(3)} kg</b>${price?`<br>Total price: ${(total*price).toFixed(2)}`:''}`;}
-['mcMat','mcLen','mcQty','mcPrice'].forEach(id=>document.getElementById(id).oninput=mcCalc);mcRender();
+let autoKgm=area*(+document.getElementById('mcMat').value)/1e6,unitEl=document.getElementById('mcUnit');
+if(!mcUnitManual)unitEl.value=autoKgm.toFixed(3);
+let kgm=mcUnitManual?(+unitEl.value||0):autoKgm,len=+document.getElementById('mcLen').value||0,qty=+document.getElementById('mcQty').value||0,price=+document.getElementById('mcPrice').value||0,total=kgm*len/1000*qty;
+document.getElementById('mcOut').innerHTML=`Weight of 1 m: <b>${kgm.toFixed(3)} kg</b>${mcUnitManual?' (manual)':''}<br>Weight of 1 pc: ${(kgm*len/1000).toFixed(3)} kg<br>Total weight: <b>${total.toFixed(3)} kg</b>${price?`<br>Total price: ${(total*price).toFixed(2)}`:''}`;}
+function mcUnitReset(){mcUnitManual=false;mcCalc()}
+['mcMat','mcLen','mcQty','mcPrice'].forEach(id=>document.getElementById(id).oninput=mcCalc);
+document.getElementById('mcUnit').oninput=function(){mcUnitManual=true;mcCalc()};
+mcRender();
 </script>
 </body>
 </html>
