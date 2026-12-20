@@ -24,16 +24,16 @@
            grid) and shop signage (safety amber), not a generic dark UI.
            ============================================================ */
         :root {
-            --bg: #0B1620;
-            --grid-line: rgba(147, 197, 253, 0.035);
-            --panel: #101E2B;
-            --panel-2: #16273A;
-            --panel-3: #1C3149;
-            --border: #28405A;
-            --border-soft: #1E3348;
-            --text: #E7EEF5;
-            --text-dim: #8FA6BD;
-            --text-faint: #7490AC;
+            --bg: #050505;
+            --grid-line: rgba(200, 241, 105, 0.04);
+            --panel: #0D0D0D;
+            --panel-2: #141414;
+            --panel-3: #1C1C1C;
+            --border: #2A2A2A;
+            --border-soft: #222222;
+            --text: #F5F5F5;
+            --text-dim: #A3A3A3;
+            --text-faint: #737373;
             --accent: #c8f169;
             --accent-dark: #a8d94e;
             --accent-text: #141a08;
@@ -56,7 +56,7 @@
         .container {
             max-width: none !important; width: auto !important; margin: 1rem 0.5rem;
             padding: 2rem 0.5rem;
-            background-color: rgba(16, 30, 43, 0.8);
+            background-color: rgba(13, 13, 13, 0.92);
             border: 1px solid var(--border-soft);
             border-radius: 6px;
             box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
@@ -152,7 +152,7 @@
         textarea:focus,
         select:focus {
             border-color: var(--accent);
-            box-shadow: 0 0 0 3px rgba(240, 169, 59, 0.22);
+            box-shadow: 0 0 0 3px rgba(200, 241, 105, 0.22);
             outline: none;
         }
         textarea { font-family: var(--font-mono); font-size: 0.9rem; }
@@ -178,7 +178,7 @@
             color: var(--accent);
             border: 1px solid var(--accent);
         }
-        .btn-deep:hover:not(:disabled) { background: rgba(240, 169, 59, 0.12); }
+        .btn-deep:hover:not(:disabled) { background: rgba(200, 241, 105, 0.12); }
         .btn-deep.running { background: rgba(226, 88, 63, 0.15); color: #ffb3a4; border-color: var(--danger); }
         .mode-plate #deep-search-btn { display: none; }
         #bound-info {
@@ -196,7 +196,7 @@
         .btn-primary:hover:not(:disabled) {
             background-color: var(--accent-dark);
             transform: translateY(-1px);
-            box-shadow: 0 4px 10px rgba(240, 169, 59, 0.25);
+            box-shadow: 0 4px 10px rgba(200, 241, 105, 0.25);
         }
         table {
             width: 100%;
@@ -379,7 +379,7 @@
             width: 2.9rem;
             height: 2.9rem;
             flex: none;
-            filter: drop-shadow(0 2px 6px rgba(240, 169, 59, 0.28));
+            filter: drop-shadow(0 2px 6px rgba(200, 241, 105, 0.28));
         }
         .version-switcher {
             grid-column: 1;
@@ -420,7 +420,7 @@
            follow the same palette, without touching the HTML or JS that
            reference them. */
         .bg-gray-800, .bg-gray-50.bg-gray-800 {
-            background-color: rgba(22, 39, 58, 0.4) !important;
+            background-color: rgba(28, 28, 28, 0.6) !important;
             border: 1px solid var(--border-soft);
             transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
         }
@@ -637,7 +637,7 @@
         /* Professional polish: calmer, more solid panels; clearer small text; a distinct secondary button; airier tables. */
         .container { background-color: rgba(16, 30, 43, 0.92); }
         .bg-gray-800 { background-color: rgba(22, 39, 58, 0.78) !important; }
-        .btn-deep { color: #8FCBFF; border-color: #4A90C4; }
+        .btn-deep { color: #C8F169; border-color: #4A6414; }
         .btn-deep:hover:not(:disabled) { background: rgba(94, 177, 239, 0.12); }
         header h1 { letter-spacing: 0.01em; }
         h2 { letter-spacing: 0.01em; }
@@ -1271,7 +1271,7 @@ select:focus{outline:2px solid rgba(200,241,105,.55);outline-offset:1px}
 @keyframes d3-breathe{0%,100%{opacity:.55}50%{opacity:1}}
 .ring-wrap.d3-busy{animation-duration:1.8s}
 .ring-wrap.d3-busy .ring-glow.glow-wide{opacity:1}
-.d3-glowframe{position:absolute;inset:0;border-radius:6px;border:2px solid transparent;background:conic-gradient(from 0deg,#c8f169,#e6f9b0,#9FE7FF,#4A90C4,#c8f169) border-box;-webkit-mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);mask-composite:exclude;opacity:.85;animation:d3-breathe 7s ease-in-out infinite;pointer-events:none;z-index:0}
+.d3-glowframe{position:absolute;inset:0;border-radius:6px;border:2px solid transparent;background:conic-gradient(from 0deg,#c8f169,#e6f9b0,#8FBF3A,#4A6414,#c8f169) border-box;-webkit-mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);mask-composite:exclude;opacity:.85;animation:d3-breathe 7s ease-in-out infinite;pointer-events:none;z-index:0}
 .d3-glowbleed{position:absolute;inset:0;border-radius:6px;box-shadow:inset 0 0 34px rgba(200,241,105,.20),inset 0 0 60px rgba(90,150,210,.12),0 0 22px rgba(200,241,105,.38),0 0 55px rgba(90,150,210,.22);opacity:.85;animation:d3-breathe 7s ease-in-out infinite;pointer-events:none;z-index:0}
 body.d3-busy .d3-glowframe{background:conic-gradient(from 0deg,#c8f169,#e6f9b0,#7fb02a,#c8f169,#c8f169) border-box;animation-duration:1.8s}
 body.d3-busy .d3-glowbleed{box-shadow:inset 0 0 44px rgba(200,241,105,.45),inset 0 0 70px rgba(200,241,105,.20),0 0 30px rgba(200,241,105,.55),0 0 70px rgba(200,241,105,.28);animation-duration:1.8s}
@@ -1286,7 +1286,7 @@ body.d3-busy .d3-glowbleed{box-shadow:inset 0 0 44px rgba(200,241,105,.45),inset
 #main-title.d3-shine{position:relative;overflow:hidden}
 #main-title.d3-shine::after{content:"";position:absolute;top:-10%;bottom:-10%;left:0;width:45%;background:linear-gradient(105deg,transparent,rgba(255,255,255,.28),transparent);transform:translateX(-220%) skewX(-18deg);animation:d3-shine-sweep 9s ease-in-out infinite;pointer-events:none}
 @keyframes d3-shine-sweep{0%{transform:translateX(-220%) skewX(-18deg)}30%{transform:translateX(320%) skewX(-18deg)}100%{transform:translateX(320%) skewX(-18deg)}}
-#d3-theme-btn{position:fixed;right:14px;bottom:14px;z-index:99995;width:42px;height:42px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:conic-gradient(#c8f169,#4FAE7E,#4A90C4,#9B7EDE,#c8f169);cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.5);padding:0}
+#d3-theme-btn{position:fixed;right:14px;bottom:14px;z-index:99995;width:42px;height:42px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:conic-gradient(#c8f169,#8FBF3A,#4A6414,#E6F9B0,#c8f169);cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.5);padding:0}
 #d3-theme-btn::after{content:"";position:absolute;inset:11px;border-radius:50%;background:var(--accent,#c8f169);transition:background .3s}
 @media (prefers-reduced-motion: reduce){#main-title.d3-shine::after{animation:none}}
 </style>
@@ -1770,16 +1770,16 @@ body.d3-busy .d3-glowbleed{box-shadow:inset 0 0 44px rgba(200,241,105,.45),inset
 
 
 <style>
-#metalCalcBtn{position:fixed;left:18px;bottom:18px;z-index:9999;background:#1565c0;color:#fff;border:0;border-radius:10px;padding:14px 20px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.35);cursor:pointer;font-size:15px}
+#metalCalcBtn{position:fixed;left:18px;bottom:18px;z-index:9999;background:#C8F169;color:#111;border:0;border-radius:10px;padding:14px 20px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.35);cursor:pointer;font-size:15px}
 #metalCalc{display:none;position:fixed;inset:0;z-index:10000;background:#eceff1;overflow:auto;font-family:Roboto,system-ui,sans-serif;color:#212121}
 .mc-app{max-width:480px;margin:0 auto;background:#fafafa;min-height:100%;box-shadow:0 0 24px rgba(0,0,0,.25)}
-.mc-top{background:#1565c0;color:#fff;padding:14px 16px;display:flex;align-items:center;gap:14px;position:sticky;top:0;z-index:2}
+.mc-top{background:#C8F169;color:#111;padding:14px 16px;display:flex;align-items:center;gap:14px;position:sticky;top:0;z-index:2}
 .mc-top h2{margin:0;font-size:20px;font-weight:500;flex:1}
 .mc-back{background:none;border:0;color:#fff;font-size:24px;cursor:pointer;padding:0}
 .mc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#e0e0e0}
 .mc-shape{background:#fff;border:0;padding:16px 6px 12px;cursor:pointer;text-align:center;font-size:13px;color:#424242}
-.mc-shape .ic{font-size:34px;display:block;line-height:1.2;color:#1565c0}
-.mc-shape.sel{background:#e3f2fd;box-shadow:inset 0 -3px 0 #1565c0;font-weight:700;color:#0d47a1}
+.mc-shape .ic{font-size:34px;display:block;line-height:1.2;color:#4A6414}
+.mc-shape.sel{background:#F2F9DF;box-shadow:inset 0 -3px 0 #8FBF3A;font-weight:700;color:#4A6414}
 .mc-sec{padding:16px}
 .mc-sec h3{margin:0 0 10px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#757575}
 .mc-diagram{background:#fff;border:1px solid #e0e0e0;border-radius:8px;text-align:center;padding:10px;margin-bottom:14px}
@@ -1787,7 +1787,7 @@ body.d3-busy .d3-glowbleed{box-shadow:inset 0 0 44px rgba(200,241,105,.45),inset
 .mc-row label{flex:1;font-size:15px}
 .mc-row input,.mc-row select{width:150px;padding:11px;border:1px solid #bdbdbd;border-radius:6px;font-size:16px;box-sizing:border-box;background:#fff;color:#000!important;-webkit-text-fill-color:#000}
 .mc-row .unit{width:34px;color:#757575;font-size:13px}
-.mc-result{background:#1565c0;color:#fff;border-radius:10px;padding:16px;line-height:1.9;font-size:16px}
+.mc-result{background:#C8F169;color:#111;border-radius:10px;padding:16px;line-height:1.9;font-size:16px}
 .mc-result b{font-size:22px}
 </style>
 <button id="metalCalcBtn" onclick="document.getElementById('metalCalc').style.display='block'">⚖️ Metal Calculator</button>
@@ -1805,7 +1805,7 @@ body.d3-busy .d3-glowbleed{box-shadow:inset 0 0 44px rgba(200,241,105,.45),inset
 <script>
 const mcShapes={angle:['Angle','∟',[['Leg A',75],['Leg B',75],['Thickness',6]]],plate:['Plate / Sheet','▭',[['Width',1000],['Thickness',6]]],round:['Round Bar','●',[['Diameter',20]]],square:['Square Bar','■',[['Side',20]]],hex:['Hex Bar','⬡',[['Across Flats',24]]],pipe:['Round Pipe','◎',[['Outer Dia',48],['Thickness',3]]],sqpipe:['Profile Pipe','▣',[['Width',50],['Height',50],['Thickness',3]]],channel:['Channel','⊂',[['Height',100],['Flange Width',50],['Web t',5],['Flange t',7]]],beam:['I-Beam','I',[['Height',200],['Flange Width',100],['Web t',6],['Flange t',9]]]};
 let mcType='angle';
-const mcSvg={angle:'<path d="M70 20 V110 H160" fill="none" stroke="#1565c0" stroke-width="16"/>',plate:'<rect x="30" y="55" width="170" height="18" fill="#90caf9" stroke="#1565c0"/>',round:'<circle cx="115" cy="65" r="42" fill="#90caf9" stroke="#1565c0" stroke-width="3"/>',square:'<rect x="72" y="22" width="86" height="86" fill="#90caf9" stroke="#1565c0" stroke-width="3"/>',hex:'<polygon points="115,18 156,42 156,90 115,114 74,90 74,42" fill="#90caf9" stroke="#1565c0" stroke-width="3"/>',pipe:'<circle cx="115" cy="65" r="44" fill="none" stroke="#1565c0" stroke-width="12"/>',sqpipe:'<rect x="68" y="22" width="94" height="88" fill="none" stroke="#1565c0" stroke-width="12"/>',channel:'<path d="M160 25 H75 V105 H160" fill="none" stroke="#1565c0" stroke-width="15"/>',beam:'<path d="M60 25 H170 M115 25 V105 M60 105 H170" stroke="#1565c0" stroke-width="15" fill="none"/>'};
+const mcSvg={angle:'<path d="M70 20 V110 H160" fill="none" stroke="#8FBF3A" stroke-width="16"/>',plate:'<rect x="30" y="55" width="170" height="18" fill="#E6F9B0" stroke="#8FBF3A"/>',round:'<circle cx="115" cy="65" r="42" fill="#E6F9B0" stroke="#8FBF3A" stroke-width="3"/>',square:'<rect x="72" y="22" width="86" height="86" fill="#E6F9B0" stroke="#8FBF3A" stroke-width="3"/>',hex:'<polygon points="115,18 156,42 156,90 115,114 74,90 74,42" fill="#E6F9B0" stroke="#8FBF3A" stroke-width="3"/>',pipe:'<circle cx="115" cy="65" r="44" fill="none" stroke="#8FBF3A" stroke-width="12"/>',sqpipe:'<rect x="68" y="22" width="94" height="88" fill="none" stroke="#8FBF3A" stroke-width="12"/>',channel:'<path d="M160 25 H75 V105 H160" fill="none" stroke="#8FBF3A" stroke-width="15"/>',beam:'<path d="M60 25 H170 M115 25 V105 M60 105 H170" stroke="#8FBF3A" stroke-width="15" fill="none"/>'};
 function mcRender(){document.getElementById('mcGrid').innerHTML=Object.entries(mcShapes).map(([k,v])=>`<button class="mc-shape ${k==mcType?'sel':''}" onclick="mcType='${k}';mcRender()"><span class="ic">${v[1]}</span>${v[0]}</button>`).join('');
 document.getElementById('mcTitle').textContent=mcShapes[mcType][0];
 document.getElementById('mcDiagram').innerHTML=`<svg width="230" height="130" viewBox="0 0 230 130">${mcSvg[mcType]}</svg>`;
