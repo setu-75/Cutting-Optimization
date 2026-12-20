@@ -1772,23 +1772,23 @@ body.d3-busy .d3-glowbleed{box-shadow:inset 0 0 44px rgba(240,169,59,.45),inset 
 <style>
 #metalCalcBtn{position:fixed;left:18px;bottom:18px;z-index:9999;background:#1565c0;color:#fff;border:0;border-radius:999px;padding:14px 20px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.35);cursor:pointer;font-size:15px}
 #metalCalc{display:none;position:fixed;inset:0;z-index:10000;background:#eceff1;overflow:auto;font-family:Roboto,system-ui,sans-serif;color:#212121}
-.mc-app{max-width:480px;margin:0 auto;background:#fafafa;min-height:100%;box-shadow:0 0 24px rgba(0,0,0,.25)}
+.mc-app{max-width:720px;margin:0 auto;background:#fafafa;min-height:100%;box-shadow:0 0 24px rgba(0,0,0,.25)}
 .mc-top{background:#1565c0;color:#fff;padding:14px 16px;display:flex;align-items:center;gap:14px;position:sticky;top:0;z-index:2}
 .mc-top h2{margin:0;font-size:20px;font-weight:500;flex:1}
 .mc-back{background:none;border:0;color:#fff;font-size:24px;cursor:pointer;padding:0}
-.mc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#e0e0e0}
-.mc-shape{background:#fff;border:0;padding:16px 6px 12px;cursor:pointer;text-align:center;font-size:13px;color:#424242}
-.mc-shape .ic{font-size:34px;display:block;line-height:1.2;color:#1565c0}
+.mc-grid{display:grid;grid-template-columns:repeat(9,1fr);gap:1px;background:#e0e0e0}
+.mc-shape{background:#fff;border:0;padding:8px 2px 7px;cursor:pointer;text-align:center;font-size:10px;line-height:1.15;color:#424242;min-width:0;overflow-wrap:anywhere}
+.mc-shape .ic{font-size:22px;display:block;line-height:1.2;color:#1565c0}
 .mc-shape.sel{background:#e3f2fd;box-shadow:inset 0 -3px 0 #1565c0;font-weight:700;color:#0d47a1}
-.mc-sec{padding:16px}
+.mc-sec{padding:10px 16px}
 .mc-sec h3{margin:0 0 10px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#757575}
-.mc-diagram{background:#fff;border:1px solid #e0e0e0;border-radius:8px;text-align:center;padding:10px;margin-bottom:14px}
-.mc-row{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.mc-diagram{background:#fff;border:1px solid #e0e0e0;border-radius:8px;text-align:center;padding:4px;margin-bottom:8px}.mc-diagram svg{height:82px;width:auto}
+.mc-row{display:flex;align-items:center;gap:10px;margin-bottom:7px}
 .mc-row label{flex:1;font-size:15px}
-.mc-row input,.mc-row select{width:150px;padding:11px;border:1px solid #bdbdbd;border-radius:6px;font-size:16px;box-sizing:border-box;background:#fff;color:#000!important;-webkit-text-fill-color:#000}
+.mc-row input,.mc-row select{width:150px;padding:7px 10px;border:1px solid #bdbdbd;border-radius:6px;font-size:16px;box-sizing:border-box;background:#fff;color:#000!important;-webkit-text-fill-color:#000}
 .mc-row .unit{width:34px;color:#757575;font-size:13px}
 .mc-auto{background:#1565c0;color:#fff;border:0;border-radius:6px;padding:8px 10px;cursor:pointer;font-size:13px;font-weight:700}
-.mc-result{background:#1565c0;color:#fff;border-radius:10px;padding:16px;line-height:1.9;font-size:16px}
+.mc-result{background:#1565c0;color:#fff;border-radius:10px;padding:10px 14px;line-height:1.6;font-size:15px}
 .mc-result b{font-size:22px}
 </style>
 <button id="metalCalcBtn" onclick="document.getElementById('metalCalc').style.display='block'">⚖️ Metal Calculator</button>
