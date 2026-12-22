@@ -1850,7 +1850,7 @@ const angle=s=>{const m=String(s??'').trim().toUpperCase().match(/^(?:L\s*)?(\d+
 // before Section (e.g. S35M + H11), qty header may be "Reqd. per Tower".
 let bomSections=[];
 const bomLabel=name=>name.replace(/\.(xlsx|xls|csv)$/i,'').replace(/^4D1_BOM_-?/i,'4D1 ').replace(/_+/g,' ').replace(/\s+/g,' ').trim();
-function parseBom(wb,fileName){const found=[];const visible=wb.SheetNames.filter(sn=>{const st=wb.Workbook&&wb.Workbook.Sheets&&wb.Workbook.Sheets.find(x=>x.name===sn);return !st||st.state===0||st.state==='visible'});
+function parseBom(wb,fileName){const found=[];const visible=wb.SheetNames.filter(sn=>{const st=wb.Workbook&&wb.Workbook.Sheets&&wb.Workbook.Sheets.find(x=>x.name===sn);return !st||(!st.Hidden&&(st.state===undefined||st.state===0||st.state==='visible'))});
  const structure=visible.filter(sn=>/STRUCTURE/i.test(sn)&&!/BOLT/i.test(sn));
  const sheets=structure.length?structure:visible;
  sheets.forEach(sn=>{const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:''});
@@ -1879,7 +1879,7 @@ function bomModal(fileCount,errors){const body=document.createElement('div');bod
 // + Reusable sheet (Size/Length/Qty/.../Current Stock in last such column).
 // Detail/note/indent sheets are NOT counted again.
 let stockRows=[],stockExcluded=[];window.__uploadedStock=null;
-const visibleSheets=wb=>wb.SheetNames.filter(sn=>{const st=wb.Workbook&&wb.Workbook.Sheets&&wb.Workbook.Sheets.find(x=>x.name===sn);return !st||st.state===0||st.state==='visible'});
+const visibleSheets=wb=>wb.SheetNames.filter(sn=>{const st=wb.Workbook&&wb.Workbook.Sheets&&wb.Workbook.Sheets.find(x=>x.name===sn);return !st||(!st.Hidden&&(st.state===undefined||st.state===0||st.state==='visible'))});
 const sheetRows=(wb,sn)=>XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:''});
 function parseStock(wb){stockRows=[];stockExcluded=[];const sheets=visibleSheets(wb);
  // Fresh: prefer a non-Reusable sheet whose header has Size + Length + Current Stock
@@ -1891,8 +1891,8 @@ function parseStock(wb){stockRows=[];stockExcluded=[];const sheets=visibleSheets
   const ix={size:h.indexOf('SIZE'),len:h.findIndex(x=>x.includes('LENGTH')),qty:h.indexOf('CURRENTSTOCK')};
   for(let r=hi+1;r<rows.length;r++){const size=angle(rows[r][ix.size]),len=parseFloat(rows[r][ix.len]),qty=parseFloat(rows[r][ix.qty]);
    if(!size||!(len>0)||isNaN(qty))continue;
-   if(qty>0)stockRows.push({kind:'Fresh',sheet:freshSheet,size,len,qty,source:freshSheet});
-   else stockExcluded.push({kind:'Fresh',size,len,qty});}}
+   if(qty>0)stockRows.push({kind:'Fresh',sheet:freshSheet,sheetRow:r+1,size,len,qty,source:freshSheet});
+   else stockExcluded.push({kind:'Fresh',sheetRow:r+1,size,len,qty});}}
  // Reusable pool
  const rSheet=sheets.find(sn=>/^reusable$/i.test(sn.trim()))||sheets.find(sn=>/reusable/i.test(sn)&&!/summit|new reusable|note/i.test(sn));
  if(rSheet){const rows=sheetRows(wb,rSheet);
@@ -1903,22 +1903,28 @@ function parseStock(wb){stockRows=[];stockExcluded=[];const sheets=visibleSheets
    const isAngleRow=r=>angle(r[ix.size])&&parseFloat(r[ix.len])>0&&!isNaN(parseFloat(r[ix.qty]));
    // initial old inventory: contiguous angle rows right after header
    let r=hi+1;const pool=[];
-   while(r<rows.length&&isAngleRow(rows[r])){pool.push({row:rows[r],source:'Old reusable inventory'});r++}
+   while(r<rows.length&&isAngleRow(rows[r])){pool.push({row:rows[r],rowIdx:r,source:'Old reusable inventory'});r++}
    // appended blocks start at first Source-labelled row; embedded old CP
    // section blocks between initial inventory and there are not stock.
    let firstSrc=-1;for(let i=r;i<rows.length;i++){if(ix.source>=0&&String(rows[i][ix.source]??'').trim()&&isAngleRow(rows[i])){firstSrc=i;break}}
    if(firstSrc>=0){let label='New reusable';
     for(let i=firstSrc;i<rows.length;i++){const row=rows[i];
-     if(isAngleRow(row)){const src=ix.source>=0?String(row[ix.source]??'').trim():'';pool.push({row,source:src||label})}
+     if(isAngleRow(row)){const src=ix.source>=0?String(row[ix.source]??'').trim():'';pool.push({row,rowIdx:i,source:src||label})}
      else if(String(row[0]??'').trim()&&!angle(row[0]))label=String(row[0]).trim();}}
-   pool.forEach(({row,source})=>{const size=angle(row[ix.size]),len=parseFloat(row[ix.len]),qty=parseFloat(row[ix.qty]);
-    if(qty>0)stockRows.push({kind:'Reusable',sheet:rSheet,size,len,qty,source});
-    else stockExcluded.push({kind:'Reusable',size,len,qty});});}}
+   pool.forEach(({row,rowIdx,source})=>{const size=angle(row[ix.size]),len=parseFloat(row[ix.len]),qty=parseFloat(row[ix.qty]);
+    if(qty>0)stockRows.push({kind:'Reusable',sheet:rSheet,sheetRow:rowIdx+1,size,len,qty,source});
+    else stockExcluded.push({kind:'Reusable',sheetRow:rowIdx+1,size,len,qty});});}}
  // Generic fallback (simple Size/Length/Qty or Item Name ...x6M + Pcs)
  if(!stockRows.length){for(const sn of sheets){if(/note|indent|summary/i.test(sn))continue;const rows=sheetRows(wb,sn);
    rows.forEach(row=>{const txt=row.join(' ');const m=txt.match(/(\d+(?:\.\d+)?)\s*[xX]\s*(\d+(?:\.\d+)?)\s*[xX]\s*(\d+(?:\.\d+)?)\s*(?:mm)?\s*[xX]\s*(\d+(?:\.\d+)?)\s*(m|mm)\b/i);
     if(m){let len=parseFloat(m[4]);if(m[5].toLowerCase()==='m')len*=1000;const nums=row.map(v=>parseFloat(v)).filter(v=>!isNaN(v));const qty=nums.find(v=>Number.isInteger(v)&&v>0&&v<100000);const ht=/\bHT\b|\(H\)/i.test(txt);
      if(qty)stockRows.push({kind:'Stock',sheet:sn,size:`${m[1]}x${m[2]}x${m[3]}${ht?'(H)':''}`,len:Math.round(len),qty,source:sn})}});}}
+ const cloneSheet=ws=>{if(!ws)return null;const range=XLSX.utils.decode_range(ws['!ref']||'A1');const aoa=[];
+  for(let r=0;r<=range.e.r;r++){const row=[];for(let c=0;c<=range.e.c;c++){const cell=ws[XLSX.utils.encode_cell({r,c})];
+   row.push(cell?(cell.f?{t:cell.t||'n',v:cell.v,f:cell.f}:cell.v):null)}aoa.push(row)}return aoa};
+ window.__uploadedStockRaw={freshSheet:freshSheet||null,reusableSheet:(typeof rSheet!=='undefined'?rSheet:null),
+  fresh:freshSheet?cloneSheet(wb.Sheets[freshSheet]):null,
+  reusable:(typeof rSheet!=='undefined'&&rSheet)?cloneSheet(wb.Sheets[rSheet]):null};
  const kindOrder={Fresh:0,Reusable:1,Stock:2};
  stockRows.sort((a,b)=>kindOrder[a.kind]-kindOrder[b.kind]||a.size.localeCompare(b.size,undefined,{numeric:true})||a.len-b.len);
  return stockRows}
@@ -1949,6 +1955,7 @@ function stockModal(name){const body=document.createElement('div');
    $('bulk-cut-pieces-input').value=lines.map((line,i)=>{if(i===0)return line;const parts=line.split('\t');const size=angle(parts[0]);if(size&&altMap[size])parts[0]=altMap[size];return parts.join('\t')}).join('\n');
    $('bulk-cut-pieces-input').dispatchEvent(new Event('input',{bubbles:true}));}
   alert('Stock loaded: '+(out.length-1)+' size/length lines ('+selected.length+' selected).'+(missing.length?' সতর্ক: alternate size selected stock-এ নেই: '+[...new Set(missing)].join(', '):''));});}
+window.__stockTest={parseStock,get rows(){return stockRows}};
 document.addEventListener('DOMContentLoaded',()=>{setTimeout(()=>{const toggles=document.querySelectorAll('.im-toggle');if(toggles[0])btn('Upload BOM',toggles[0],()=>pickBomFiles(files=>{bomSections=[];const errors=[];files.forEach(f=>{if(f.error){errors.push(f);return}const secs=parseBom(f.wb,f.name);if(secs.length)bomSections.push(...secs);else errors.push({name:f.name,error:'Mark/Size/Length/Qty column বা angle line পাওয়া যায়নি'})});bomSections.length?bomModal(files.length,errors):alert('কোনো BOM-এই Mark/Size/Length/Qty column পাওয়া যায়নি।')}));
  if(toggles[1])btn('Upload Stock',toggles[1],()=>pick('.xlsx,.xls,.csv',(wb,name)=>{parseStock(wb);stockRows.length?stockModal(name):alert('Stock size/length/qty পাওয়া যায়নি।')}));},300)});
 })();
@@ -2009,7 +2016,7 @@ function downloadCP(){const rows=adjustedRows.length?adjustedRows:parseReq().map
    if(size&&len>0)out.push({size,len,qty,remaining:rem})});
   return out}
  function openingStock(){const up=window.__uploadedStock;
-  if(up&&up.rows&&up.rows.length){const selKey=r=>[r.kind,r.size,r.len,r.source].join('|');const selCount={};
+  if(up&&up.rows&&up.rows.length){const selKey=r=>[r.kind,r.sheetRow||'',r.size,r.len,r.source].join('|');const selCount={};
    (up.selected||[]).forEach(r=>{selCount[selKey(r)]=(selCount[selKey(r)]||0)+r.qty});
    const rows=up.rows.map(r=>({...r,opening:r.qty,selectedQty:Math.min(r.qty,selCount[selKey(r)]||0)}));
    (up.excluded||[]).forEach(r=>rows.push({kind:r.kind,size:r.size,len:r.len,qty:r.qty,opening:r.qty,selectedQty:0,source:'Zero/negative in uploaded stock'}));
@@ -2025,6 +2032,54 @@ function downloadCP(){const rows=adjustedRows.length?adjustedRows:parseReq().map
    if(u.remaining>=300)rows.push({kind:'Reusable',size:u.size,len:Math.round(u.remaining),opening:0,selectedQty:0,used:0,added:u.qty,source:'New reusable from this CP',remarks:'Leftover >=300mm added for next CP'});});
   rows.forEach(r=>{r.updated=(r.opening||0)-r.used+r.added});
   return rows}
+
+ const colName=c=>{let n=c+1,s='';while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
+ const shiftFormula=(f,insertCol)=>String(f).replace(/(\$?)([A-Z]{1,3})(\$?)(\d+)(?!\()/g,(m,d1,col,d2,row)=>{
+  let n=0;for(const ch of col)n=n*26+ch.charCodeAt(0)-64;return n-1>=insertCol?d1+colName(n)+d2+row:m});
+ // Maintained stock structure (Setu): TWO sheets — Fresh + Reusable.
+ // Uploaded Rev-style file: keep its own columns/history, add ONE new
+ // "Used in CP-<date>" column before Current Stock on BOTH sheets, Current
+ // Stock formula subtracts it; new reusable (>=300mm) appended to Reusable
+ // sheet with Source. No generic-only sheet.
+ function maintainedStockSheets(all,date){
+  const dstr=String(date).replace(/\//g,'-');const raw=window.__uploadedStockRaw;
+  const usedBy=(kind,row)=>all.filter(r=>r.kind===kind&&r.sheetRow===row).reduce((a,r)=>a+(r.used||0),0);
+  const updBy=(kind,row)=>all.filter(r=>r.kind===kind&&r.sheetRow===row).reduce((a,r)=>a+(r.updated||0),0);
+  const isHead=(row,txt)=>row.findIndex(v=>String(v??'').trim().toUpperCase()===txt);
+  function insertUsed(aoa,kind,headerRow,currentCol){
+   const data=aoa.map(r=>[...r]);data.forEach(r=>r.splice(currentCol,0,null));
+   data[headerRow][currentCol]=`Used in CP-${dstr} (Pcs)`;
+   for(let i=headerRow+1;i<data.length;i++){const rn=i+1,used=usedBy(kind,rn);
+    if(used>0)data[i][currentCol]=used;
+    const cur=data[i][currentCol+1];
+    if(cur&&typeof cur==='object'&&cur.f)data[i][currentCol+1]={t:'n',v:updBy(kind,rn)||((cur.v||0)-used),
+      f:shiftFormula(cur.f,currentCol)+'-'+colName(currentCol)+rn};
+    else if(typeof cur==='number'&&used>0)data[i][currentCol+1]={t:'n',v:cur-used,f:cur+'-'+colName(currentCol)+rn};}
+   return data}
+  let fresh,reusable;
+  if(raw&&raw.fresh){const hi=raw.fresh.findIndex(r=>isHead(r,'SIZE')>=0&&isHead(r,'CURRENT STOCK')>=0);
+   const cc=isHead(raw.fresh[hi],'CURRENT STOCK');fresh=insertUsed(raw.fresh,'Fresh',hi,cc);
+   // used bars not in selected stock: append warning rows (never hidden)
+   all.filter(r=>r.kind!=='Reusable'&&!r.sheetRow&&r.used>0).forEach(r=>{const rn=fresh.length+1;const row=[];
+    row[1]=r.size;row[2]=r.len;row[3]='Pcs/MT';row[4]=0;row[cc]=r.used;
+    row[cc+1]={t:'n',v:-r.used,f:'E'+rn+'-'+colName(cc)+rn};row[cc+2]='WARNING: used qty exceeds selected stock';fresh.push(row)});}
+  else{const list=all.filter(r=>r.kind!=='Reusable');
+   fresh=[['SL No','Size','Length','Unit','Initial Stock',`Used in CP-${dstr} (Pcs)`,'Current Stock','Remarks'],
+    ...list.map((r,i)=>[i+1,r.size,r.len,'Pcs/MT',r.opening||0,r.used||0,
+     {t:'n',v:r.updated,f:'E'+(i+2)+'-F'+(i+2)},r.remarks||''])];}
+  if(raw&&raw.reusable){const hi=raw.reusable.findIndex(r=>isHead(r,'SIZE')===0&&isHead(r,'SOURCE')>=0);
+   let cc=hi>0?isHead(raw.reusable[hi-1],'CURRENT STOCK'):-1;if(cc<0)cc=isHead(raw.reusable[hi],'CURRENT STOCK');
+   const srcCol=isHead(raw.reusable[hi],'SOURCE');
+   reusable=insertUsed(raw.reusable,'Reusable',hi,cc);
+   all.filter(r=>r.kind==='Reusable'&&r.added>0).forEach(r=>{const rn=reusable.length+1;const row=[];
+    row[0]=r.size;row[1]=r.len;row[2]=r.added;row[3]={t:'n',v:r.added,f:'C'+rn};
+    row[cc+1]={t:'n',v:r.added,f:'D'+rn+'-'+colName(cc)+rn};
+    row[srcCol+1]=`New reusable from this CP (${dstr})`;reusable.push(row)});}
+  else{const list=all.filter(r=>r.kind==='Reusable');
+   reusable=[[],['Size','Length','Qty',`Used in CP-${dstr} (Pcs)`,'Current Stock','Source'],
+    ...list.map((r,i)=>[r.size,r.len,(r.opening||0)+(r.added||0),r.used||0,
+     {t:'n',v:r.updated,f:'C'+(i+3)+'-D'+(i+3)},r.added>0?`New reusable from this CP (${dstr})`:(r.source||'')])];}
+  return [['Fresh',fresh],['Reusable',reusable]]}
  const used=usedBars();const updatedStock=computeUpdatedStock(openingStock(),used);
  const stockHead=['Kind','Size','Length (mm)','Source','Opening Qty','Used in CP','New Reusable Added','Updated / Current Stock Qty','Remarks'];
  const stockData=[['Updated Stock — used fresh/reusable deducted; leftover >=300mm added as new reusable'],stockHead,
@@ -2038,9 +2093,9 @@ function downloadCP(){const rows=adjustedRows.length?adjustedRows:parseReq().map
   ...rows.map(r=>[r.size,r.mark,r.qty,r.short,r.excess,r.adj,r.adj-(r.qty+r.short-r.excess)])];
  const lotSheet=[['Size','Mark No.','Lot Qty','Short (+)','Excess (-)','Adjusted Qty'],
   ...rows.map(r=>[r.size,r.mark,r.qty,r.short,r.excess,r.adj])];
- [['Lotsheet',lot],['Angle',angle],['Plate',plate],['MIR',mir],['CP',cp],['Lot',lotSheet],['Updated Stock',stockData]].forEach(([name,data])=>{
+ [['Lotsheet',lot],['Angle',angle],['Plate',plate],['MIR',mir],['CP',cp],['Lot',lotSheet],...maintainedStockSheets(updatedStock,date)].forEach(([name,data])=>{
   const ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=(data[1]||data[0]||[]).map(()=>({wch:18}));XLSX.utils.book_append_sheet(wb,ws,name)});
- window.__lastUpdatedStock=updatedStock;
+ window.__lastUpdatedStock=updatedStock;window.__maintainedStockSheets=maintainedStockSheets;
  XLSX.writeFile(wb,'Cutting-Plan_Lotsheet-Angle-Plate-MIR-CP-Lot-Updated-Stock.xlsx');}
 function downloadUpdatedStock(){const rows=adjustedRows.length?adjustedRows:parseReq();const res=resultRows();
  // Reuse complete-plan computation by building its workbook data through the
@@ -2048,10 +2103,11 @@ function downloadUpdatedStock(){const rows=adjustedRows.length?adjustedRows:pars
  // from result table + uploaded/manual stock.
  if(!window.__lastUpdatedStock){const wf=XLSX.writeFile;XLSX.writeFile=()=>{};try{downloadCP()}finally{XLSX.writeFile=wf}}
  const wb=XLSX.utils.book_new();const all=window.__lastUpdatedStock;
- const head=['Kind','Size','Length (mm)','Source','Opening Qty','Used in CP','New Reusable Added','Current Stock','Remarks'];
- const mk=list=>[head,...list.map(r=>[r.kind,r.size,r.len,r.source||'',r.opening||0,r.used||0,r.added||0,r.updated,r.remarks||''])];
- [['Updated Stock',mk(all)],['Fresh Stock Updated',mk(all.filter(r=>r.kind!=='Reusable'))],['Reusable Updated',mk(all.filter(r=>r.kind==='Reusable'))]].forEach(([name,data])=>{
-  const ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=head.map(()=>({wch:18}));XLSX.utils.book_append_sheet(wb,ws,name)});
+ const date=new Date().toLocaleDateString('en-GB');
+ window.__maintainedStockSheets(all,date).forEach(([name,data])=>{
+  const ws=XLSX.utils.aoa_to_sheet(data);
+  ws['!cols']=[{wch:16},{wch:14},{wch:12},{wch:14},{wch:16},{wch:22},{wch:22},{wch:22},{wch:22},{wch:22}];
+  ws['!freeze']={xSplit:0,ySplit:name==='Reusable'?3:1};XLSX.utils.book_append_sheet(wb,ws,name)});
  XLSX.writeFile(wb,'Updated-Angle-Stock_After-Cutting-Plan.xlsx');}
 const obs=new MutationObserver(()=>{const sec=$('output-section');
  if(sec&&!sec.classList.contains('hidden')&&!$('download-complete-cp-btn')){
