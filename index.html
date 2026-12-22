@@ -2046,7 +2046,7 @@ function downloadUpdatedStock(){const rows=adjustedRows.length?adjustedRows:pars
  // Reuse complete-plan computation by building its workbook data through the
  // same exposed state after a CP download; if not yet computed, compute here
  // from result table + uploaded/manual stock.
- if(!window.__lastUpdatedStock){downloadCP();return}
+ if(!window.__lastUpdatedStock){const wf=XLSX.writeFile;XLSX.writeFile=()=>{};try{downloadCP()}finally{XLSX.writeFile=wf}}
  const wb=XLSX.utils.book_new();const all=window.__lastUpdatedStock;
  const head=['Kind','Size','Length (mm)','Source','Opening Qty','Used in CP','New Reusable Added','Current Stock','Remarks'];
  const mk=list=>[head,...list.map(r=>[r.kind,r.size,r.len,r.source||'',r.opening||0,r.used||0,r.added||0,r.updated,r.remarks||''])];
