@@ -2154,7 +2154,7 @@ async function downloadCP(suppressDownload){const rows=adjustedRows.length?adjus
   {t:'n',v:+(plateWt(r)*r.adj).toFixed(3),f:`G${rn}*I${rn}`},r.short||r.excess?'Short/Excess adjusted':null])});
  // Updated stock: deduct bars actually used (reusable first, respecting the
  // quantities selected in Upload Stock), then add Scrap-sheet O-column
- // lengths (>=300mm, i.e. Remaining+150) as new reusable for the next CP.
+ // lengths (>300mm, i.e. Remaining+150) as new reusable for the next CP.
  const normSize=v=>{const m=String(v??'').trim().toUpperCase().match(/(\d+(?:\.\d+)?)\s*[xX*]\s*(\d+(?:\.\d+)?)\s*[xX*]\s*(\d+(?:\.\d+)?)\s*(\(H\)|HT)?/);return m?`${m[1]}x${m[2]}x${m[3]}${m[4]?'(H)':''}`:String(v??'').trim()};
  const num=v=>{const n=parseFloat(String(v??'').replace(/,/g,''));return isNaN(n)?0:n};
  function usedBars(){const out=[];
@@ -2175,8 +2175,8 @@ async function downloadCP(suppressDownload){const rows=adjustedRows.length?adjus
     .sort((a,b)=>(kindRank[a.kind]??3)-(kindRank[b.kind]??3));
    cand.forEach(r=>{if(left<=0)return;const take=Math.min(left,(r.selectedQty||0)-r.used);r.used+=take;left-=take});
    if(left>0)rows.push({kind:'Fresh',size:u.size,len:u.len,opening:0,selectedQty:0,used:left,added:0,source:'Used in CP but not in selected uploaded stock',remarks:'WARNING: used qty exceeds selected stock'});
-   const scrapO=Math.round(u.remaining+150); // Scrap sheet O column: IF(I>=300,I,0), I=Remaining+150
-   if(scrapO>=300)rows.push({kind:'Reusable',size:u.size,len:scrapO,opening:0,selectedQty:0,used:0,added:u.qty,source:'New reusable from this CP',remarks:'Scrap O column length (>=300mm) added for next CP'});});
+   const scrapO=Math.round(u.remaining+150); // Scrap A=size, C=Section Qty, O=reusable length: IF(I>300,I,0), I=Remaining+150; Setu: 300-er besi (>300, not >=300)
+   if(scrapO>300)rows.push({kind:'Reusable',size:u.size,len:scrapO,opening:0,selectedQty:0,used:0,added:u.qty,source:'New reusable from this CP',remarks:'Scrap A/O: size + O-column length (>300mm) added to Reusable sheet for next CP'});});
   rows.forEach(r=>{r.updated=(r.opening||0)-r.used+r.added});
   return rows}
 
@@ -2186,7 +2186,7 @@ async function downloadCP(suppressDownload){const rows=adjustedRows.length?adjus
  // Maintained stock structure (Setu): TWO sheets — Fresh + Reusable.
  // Uploaded Rev-style file: keep its own columns/history, add ONE new
  // "Used in CP-<date>" column before Current Stock on BOTH sheets, Current
- // Stock formula subtracts it; new reusable (Scrap O column, >=300mm) appended to Reusable
+ // Stock formula subtracts it; new reusable (Scrap A size + O length >300mm, qty=C) appended to Reusable
  // sheet with Source. No generic-only sheet.
  function maintainedStockSheets(all,date){
   const dstr=String(date).replace(/\//g,'-');const raw=window.__uploadedStockRaw;
@@ -2229,7 +2229,7 @@ async function downloadCP(suppressDownload){const rows=adjustedRows.length?adjus
   return [['Fresh',fresh],['Reusable',reusable]]}
  const used=usedBars();const updatedStock=computeUpdatedStock(openingStock(),used);
  const stockHead=['Kind','Size','Length (mm)','Source','Opening Qty','Used in CP','New Reusable Added','Updated / Current Stock Qty','Remarks'];
- const stockData=[['Updated Stock — used fresh/reusable deducted; Scrap O column length >=300mm added as new reusable'],stockHead,
+ const stockData=[['Updated Stock — used fresh/reusable deducted; Scrap A/O length >300mm added as new reusable'],stockHead,
   ...updatedStock.map(r=>[r.kind,r.size,r.len,r.source||'',r.opening||0,r.used||0,r.added||0,r.updated,r.remarks||''])];
  // MIR from actual used bars + fresh/reusable allocation
  const mirMap={};updatedStock.filter(r=>r.used>0).forEach(r=>{const k=[r.kind,r.size,r.len,r.source||''].join('|');mirMap[k]=(mirMap[k]||0)+r.used});
@@ -2264,12 +2264,12 @@ async function downloadCP(suppressDownload){const rows=adjustedRows.length?adjus
   cut=+String(r['Cut length']).replace(/[^0-9.]/g,''),per=+String(r['Cut qty./sec']||r['Cut qty./ sec.']).replace(/[^0-9.]/g,'')||1,
   tot=+String(r['Total Cut Qty']).replace(/[^0-9.]/g,'')||qty*per,rem=+String(r['Remaining / Section']).replace(/[^0-9.]/g,'');
   const rn=scrap.length+1,first=r._first!==false;
-  const left=first?rem+150:0,sc=left&&left<300?left:0,re=left>=300?left:0,u=unitWt(size);
+  const left=first?rem+150:0,sc=left&&left<=300?left:0,re=left>300?left:0,u=unitWt(size);
   scrap.push([first?size:{t:'s',v:size,f:`A${rn-1}`},first?len:null,first?qty:null,r['Mark No.'],cut,per,tot,first?rem:null,
-   {t:'n',v:left,f:`IF(H${rn}<>"",H${rn}+150,"0")`},{t:'n',v:sc,f:`IF(AND(ISNUMBER(I${rn}),I${rn}<300),I${rn},0)`},
+   {t:'n',v:left,f:`IF(H${rn}<>"",H${rn}+150,"0")`},{t:'n',v:sc,f:`IF(AND(ISNUMBER(I${rn}),I${rn}<=300),I${rn},0)`},
    {t:'n',v:first?qty:0,f:`IF(C${rn}="","",C${rn})`},{t:'n',v:sc*qty*u/1000,f:`IFERROR(J${rn}*K${rn}*N${rn}/1000,0)`},
    {t:'n',v:0,f:`IFERROR(L${rn}/S${rn}*100,"")`},{t:'n',v:u,f:`VLOOKUP(A${rn},table!A:B,2,0)`},
-   {t:'n',v:re,f:`IF(AND(ISNUMBER(I${rn}),I${rn}>=300),I${rn},0)`},{t:'n',v:first?qty:0,f:`IF(C${rn}="","",C${rn})`},
+   {t:'n',v:re,f:`IF(AND(ISNUMBER(I${rn}),I${rn}>300),I${rn},0)`},{t:'n',v:first?qty:0,f:`IF(C${rn}="","",C${rn})`},
    {t:'n',v:re*qty*u/1000,f:`IFERROR(O${rn}*P${rn}*N${rn}/1000,0)`},{t:'n',v:0,f:`IFERROR(Q${rn}/S${rn}*100,"")`},
    {t:'n',v:first?len*qty*u/1000:0,f:`IFERROR(B${rn}*C${rn}*N${rn}/1000,"")`},{t:'n',v:cut*tot*u/1000,f:`IFERROR(E${rn}*G${rn}*N${rn}/1000,"")`}])});
  const scrapTotal=scrap.length+1;
