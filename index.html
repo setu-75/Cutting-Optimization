@@ -1870,9 +1870,9 @@ function parseBom(wb,fileName){const found=[];let visible=wb.SheetNames.filter(s
   const headText=String(row[ix.mark]??'').trim();
   const subMark=row.slice(ix.mark+1,markEnd).some(v=>String(v??'').trim());
   if(!String(row[ix.size]??'').trim()&&headText&&!subMark&&isNaN(qty)){sec={file:fileName,sheet:sn,name:headText,rows:[],plateRows:[]};secs.push(sec);continue}
-  if(size&&len>0&&qty>0)sec.rows.push({size,len,mark:mark||'-',qty,op:ix.op>=0?String(row[ix.op]??'').trim():''});
+  if(size&&len>0&&qty>0)sec.rows.push({size,len,mark:mark||'-',qty,order:r,op:ix.op>=0?String(row[ix.op]??'').trim():''});
   const secTxt=String(row[ix.size]??'').trim(),pm=secTxt.match(/(\d+(?:\.\d+)?)\s*mm\s*PL\b\s*(\(H\))?/i)||secTxt.match(/^PL\s*(\d+(?:\.\d+)?)\s*mm\s*(\(H\))?/i),fm=secTxt.match(/FB\s*(\d+(?:\.\d+)?)\s*[xX*]\s*(\d+(?:\.\d+)?)\s*(\(H\))?/i);
-  if((pm||fm)&&len>0&&qty>0)sec.plateRows.push({size:pm?`PL ${pm[1]}mm${pm[2]?'(H)':''}`:`FB ${fm[1]}X${fm[2]}${fm[3]?'(H)':''}`,len,breadth:ix.width>=0?parseFloat(row[ix.width])||0:0,mark:mark||'-',qty,op:ix.op>=0?String(row[ix.op]??'').trim():''});}
+  if((pm||fm)&&len>0&&qty>0)sec.plateRows.push({order:r,size:pm?`PL ${pm[1]}mm${pm[2]?'(H)':''}`:`FB ${fm[1]}X${fm[2]}${fm[3]?'(H)':''}`,len,breadth:ix.width>=0?parseFloat(row[ix.width])||0:0,mark:mark||'-',qty,op:ix.op>=0?String(row[ix.op]??'').trim():''});}
  secs.filter(s=>s.rows.length||s.plateRows.length).forEach(s=>found.push(s));});return found}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function bomModal(fileCount,errors){const body=document.createElement('div');body.innerHTML=`<p>${fileCount}টা BOM file: প্রতিটা extension/section select করুন, প্রতিটার set দিন। Column auto-mapped (Mark / Size / Length / Qty)। Angle cutting plan-এ যাবে; Plate line Plate/MIR sheet-এ যাবে।</p>`;
@@ -1880,8 +1880,8 @@ function bomModal(fileCount,errors){const body=document.createElement('div');bod
  let lastFile='';
  bomSections.forEach((s,i)=>{if(s.file!==lastFile){lastFile=s.file;const fh=document.createElement('div');fh.style.cssText='font-weight:700;margin-top:12px;color:#fbbf24';fh.textContent=bomLabel(s.file);body.append(fh)}
   const pcs=s.rows.reduce((a,r)=>a+r.qty,0)+(s.plateRows||[]).reduce((a,r)=>a+r.qty,0);const showName=/^STRUCTURE$/i.test(s.name)?'Angle lines':s.name;const d=document.createElement('div');d.className='up-row';d.innerHTML=`<label><input type="checkbox" checked data-i="${i}"> ${esc(showName)} <small>(${s.rows.length+(s.plateRows||[]).length} lines, ${pcs} pcs/set)</small></label><label>Set <input type="number" min="0" step="any" value="1" data-set="${i}"></label>`;body.append(d)});
- modal('Upload BOM — Extensions & Sets',body,()=>{let out=['Angle Size\tCut Length\tMark No.\tQuantity\tOperation'];window.__bomPlateRows=[];window.__bomMeta=[];
-  body.querySelectorAll('input[type=checkbox]:checked').forEach(c=>{const s=bomSections[c.dataset.i],sets=parseFloat(body.querySelector(`[data-set="${c.dataset.i}"]`).value)||0;s.rows.forEach(r=>{out.push(`${r.size}\t${r.len}\t${r.mark}\t${r.qty*sets}\t${r.op||''}`);window.__bomMeta.push({...r,perSet:r.qty,sets,section:s.name,file:s.file})});(s.plateRows||[]).forEach(r=>window.__bomPlateRows.push({...r,perSet:r.qty,sets,section:s.name,qty:r.qty*sets,adj:r.qty*sets,short:0,excess:0}))});
+ modal('Upload BOM — Extensions & Sets',body,()=>{let out=['Angle Size\tCut Length\tMark No.\tQuantity\tOperation'],bomOrder=0;window.__bomPlateRows=[];window.__bomMeta=[];
+  body.querySelectorAll('input[type=checkbox]:checked').forEach(c=>{const s=bomSections[c.dataset.i],sets=parseFloat(body.querySelector(`[data-set="${c.dataset.i}"]`).value)||0;[...s.rows.map(r=>({...r,_plate:false})),...(s.plateRows||[]).map(r=>({...r,_plate:true}))].sort((a,b)=>(a.order??0)-(b.order??0)).forEach(r=>{const ord=bomOrder++;if(r._plate)window.__bomPlateRows.push({...r,bomOrder:ord,perSet:r.qty,sets,section:s.name,file:s.file,qty:r.qty*sets,adj:r.qty*sets,short:0,excess:0});else{out.push(`${r.size}\t${r.len}\t${r.mark}\t${r.qty*sets}\t${r.op||''}`);window.__bomMeta.push({...r,bomOrder:ord,perSet:r.qty,sets,section:s.name,file:s.file})}})});
   $('bulk-cut-pieces-input').value=out.join('\n');$('bulk-cut-pieces-input').dispatchEvent(new Event('input',{bubbles:true}));alert('BOM loaded: '+(out.length-1)+' cut lines. Now upload/select stock.');});}
 // Stock: GSEL updated-stock format = fresh sheet (Size/Length/Current Stock)
 // + Reusable sheet (Size/Length/Qty/.../Current Stock in last such column).
@@ -2040,7 +2040,7 @@ async function writeStyledWorkbook(sheets,filename){
    m:['A1:D2','A3:B4','C3:D4','E1:H2','E3:H4','G7:H7','J1:K1','J2:K2','J3:K3','J4:K4'],h:[14.1,14.1,14.1,14.1,4.5,20.25,15.75,15.75,15.75,15.75],titles:'6:11',margins:[.75,.75,1,1]},
   MIR:{w:[6.57,10,16.285,10.141,9.141,13.855,9,17.711,15,13.57,12.426,14],
    m:['A1:D2','A3:B4','C3:D4','E1:H2','E3:H4','G5:H5','G6:H6','K1:L1','K2:L2','K3:L3','K4:L4'],h:[14.1,14.1,14.1,14.1,20.1,20.1,20.1,18,9,47.25],titles:'5:10',margins:[.7,.7,.75,.75]},
-  'LOT Sheet':{w:[14.57,9,10.29,14,7.57,10.29,7.57,12,7.71,9.86,11.29,9],m:[],h:[18,18,18,45.75,16.5],titles:null,margins:[.7,.7,.75,.75]},
+  'LOT Sheet':{w:[14.140625,8.7109375,14.42578125,18.28515625,8.7109375,8.7109375,14.42578125,8.7109375,14.42578125,14.42578125,14.42578125],m:['D2:D3'],h:[15,15,15],titles:null,margins:[.7,.7,.75,.75]},
   Scrap:{w:[18.43,11.14,12.86,27.71,16.86,14.43,11.86,13,10.43,10.29,9.14,9.29,13,9.43,11.71,9.29,11.71,9.14,13.43,12.86],m:['I1:J1','I2:J2','J8:M8','O8:R8'],h:[15.75,15.75,15.75,15,11.25,15,15.75,15,45],titles:null,margins:[.75,.75,1,1]},
   Lot:{w:[13,13,13,13,13,13,13,21.86,13,13],m:[],h:[],titles:null,margins:[.75,.75,1,1]},
   CP:{w:[13,13,13,13,13,13,13,21.71,13],m:[],h:[],titles:null,margins:[.75,.75,1,1]},
@@ -2048,7 +2048,7 @@ async function writeStyledWorkbook(sheets,filename){
  sheets.forEach(([name,data])=>{const ws=wb.addWorksheet(name),sp=specs[name];
   data.forEach((row,ri)=>row.forEach((v,ci)=>{if(v===null||v===undefined)return;const cell=ws.getCell(ri+1,ci+1);
    cell.value=(v&&typeof v==='object'&&v.f)?{formula:v.f,result:v.v}:v;
-   if(sp){cell.font={name:name==='Scrap'&&ri===8?'Calibri Light':ri<4||name==='MIR'||(name==='Angle'&&ri<11)||(name==='Plate'&&ri<10)||(name==='LOT Sheet'&&ri<3)?'Cambria':name==='Plate'&&ri>=11?'Times New Roman':'Calibri',size:name==='MIR'&&ri<4?14:name==='LOT Sheet'&&ri<3?14:ri<4||(name==='Angle'&&ri===10)||name==='MIR'?12:name==='Plate'&&ri===9?10:11,bold:(ri>=5&&ri<9&&ci===0)||ri===(name==='MIR'?9:name==='Plate'?9:name==='LOT Sheet'?3:name==='Scrap'?8:10)||(name==='LOT Sheet'&&ri>=5)};
+   if(sp){cell.font={name:name==='Scrap'&&ri===8?'Calibri Light':ri<4||name==='MIR'||(name==='Angle'&&ri<11)||(name==='Plate'&&ri<10)||(name==='LOT Sheet'&&ri<3)?'Cambria':name==='Plate'&&ri>=11?'Times New Roman':'Calibri',size:name==='MIR'&&ri<4?14:name==='LOT Sheet'&&(data[ri]&&['SIZE','MM'].includes(data[ri][0]))?10:ri<4||(name==='Angle'&&ri===10)||name==='MIR'?12:name==='Plate'&&ri===9?10:11,bold:(ri>=5&&ri<9&&ci===0)||ri===(name==='MIR'?9:name==='Plate'?9:name==='LOT Sheet'?3:name==='Scrap'?8:10)||(name==='LOT Sheet'&&(ri===0||['SIZE','MM'].includes(data[ri]&&data[ri][0])))};
     cell.border=border;cell.alignment={horizontal:ri<4||ri===(name==='MIR'?9:name==='Plate'?9:name==='LOT Sheet'?3:name==='Scrap'?8:10)||name==='MIR'?'center':undefined,vertical:'center',wrapText:ri<4||ri===(name==='MIR'?9:name==='Plate'?9:name==='LOT Sheet'?3:name==='Scrap'?8:10)}}
    else cell.font={name:'Calibri',size:11}}));
   if(sp){sp.w.forEach((w,i)=>ws.getColumn(i+1).width=w);sp.m.forEach(m=>ws.mergeCells(m));
@@ -2072,6 +2072,12 @@ async function writeStyledWorkbook(sheets,filename){
     ws.getCell('I7').font={name:'Calibri',size:12};ws.getCell('L7').font={name:'Calibri Light',size:12};
     ws.getCell('M7').font={name:'Cambria',size:10};ws.getCell('A9').font={name:'Calibri',size:11,bold:true};
     ws.getCell('B9').font={name:'Calibri',size:11};ws.getCell('I11').font={name:'Calibri Light',size:11,bold:true}}
+   if(name==='LOT Sheet'){ws.autoFilter={from:'A1',to:'K'+data.length};
+    data.forEach((row,ri)=>{const head=['SIZE','MM'].includes(row[0]);
+     for(let c=1;c<=11;c++){const cell=ws.getCell(ri+1,c);
+      if(head)cell.alignment={horizontal:'center',vertical:'center'};
+      else if(ri>0&&row[0])cell.alignment={horizontal:c===4?'left':[2,3,5,6,7,8,9,10].includes(c)?'center':undefined,vertical:'center',indent:c===4?1:0}}
+     if(ri>0&&row[0])ws.getCell(ri+1,10).numFmt='0.00'})}
    ws.sheetView={showGridLines:true};ws.views=[{state:'normal',topLeftCell:'A1'}]});
  const buf=await wb.xlsx.writeBuffer();const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
@@ -2082,15 +2088,30 @@ function plateWt(r){const u=plateUnitWt(r.size);return r.breadth>1?+(r.breadth*r
 async function downloadCP(){const rows=adjustedRows.length?adjustedRows:parseReq().map(r=>({...r,short:0,excess:0,adj:r.qty}));
  const res=resultRows();const wb=XLSX.utils.book_new();const date=new Date().toLocaleDateString('en-GB');
  const meta=window.__bomMeta||[];const metaFor=r=>meta.find(m=>m.mark===r.mark&&String(m.size).toUpperCase()===String(r.size).toUpperCase()&&+m.len===+r.len)||{};
- const lotRows=[...rows.map(r=>({...r,...metaFor(r),adj:r.adj})),...(window.__bomPlateRows||[])];
- const lot=[['CLILT                          :  SUMMIT TOWER LIMITED, DHAKA'],['CONTRACTOR         :  GLOBAL STEEL AND ENGINEERING LIMITED. '],['PROJECT                   :  S- 35M-210 KMPH- MICRO WAVE    TOWER .         '],
-  ['Section','Width mm','Length mm','Mark No','Reqd. per Tower','Set Qty','Total Qty','Unit Weight (Kg/m)','Wt Per Pc (kg)','Total Wt (kg)','Operations','Remarks'],[]];
- let lastSec='';
- lotRows.forEach(r=>{if(r.section&&r.section!==lastSec){lastSec=r.section;lot.push([null,null,null,String(r.section).toUpperCase()+'-',null,r.sets||1,0,null,null,0,null,null])}
+ // Angle patterns big -> small (leg, leg, thickness, then section length)
+ const sizeKey=v=>{const m=String(v).match(/(\d+(?:\.\d+)?)[xX*](\d+(?:\.\d+)?)[xX*](\d+(?:\.\d+)?)/);return m?[+m[1],+m[2],+m[3]]:[0,0,0]};
+ const patterns=[];res.forEach(r=>{if(r._first!==false||!patterns.length)patterns.push([]);patterns[patterns.length-1].push(r)});
+ patterns.sort((a,b)=>{const ka=sizeKey(a[0]['Section Size']),kb=sizeKey(b[0]['Section Size']);
+  for(let i=0;i<3;i++)if(kb[i]!==ka[i])return kb[i]-ka[i];
+  return (+String(b[0]['Section Length']).replace(/[^0-9.]/g,'')||0)-(+String(a[0]['Section Length']).replace(/[^0-9.]/g,'')||0)});
+ const resSorted=patterns.flat();res.length=0;res.push(...resSorted);
+ // LOT rows in exact BOM order (angle + plate interleaved as in BOM)
+ const lotRows=[...rows.map((r,i)=>({...r,...metaFor(r),adj:r.adj,_ord:(metaFor(r).bomOrder??i)})),...(window.__bomPlateRows||[]).map((r,i)=>({...r,_ord:(r.bomOrder??100000+i)}))]
+  .sort((a,b)=>a._ord-b._ord);
+ // LOT Sheet exactly like 4D1_lot_sheet.xlsx sample (Setu, 22 Dec)
+ const lot=[];let lastSec=null,secCount=0;
+ const lotHead=first=>{lot.push(['SIZE','LENGTH','BREADTH',first?'Mark NO':'GMARK NO.-','QTY/TWR','Set Qty','Total Qty','WT/MTR','WT/PCS','TOTAL WT','REMARKS']);
+  lot.push(['MM','MM','MM',first?null:'G-','PCS',null,null,'KG','KG','KG',null])};
+ lotRows.forEach(r=>{const secKey=(r.file||'')+'|'+(r.section||'');
+  if(secKey!==lastSec){lastSec=secKey;secCount++;
+   const title=String(r.section&&!/^STRUCTURE$/i.test(r.section)?r.section:(r.file?r.file.replace(/\.(xlsx|xls|csv)$/i,'').replace(/_+/g,' '):'LOT')).toUpperCase();
+   lot.push([null,null,null,title+' ']);lotHead(secCount===1)}
   const rn=lot.length+1,per=r.perSet??r.qty,sets=r.sets||1,isPlate=/^(PL|FB|RODS)/i.test(r.size),u=isPlate?plateUnitWt(r.size):unitWt(r.size),wt=isPlate?plateWt(r):u*r.len/1000;
-  lot.push([/^(PL|FB|RODS)/i.test(r.size)?String(r.size).replace(/MM/g,'mm'):String(r.size).toUpperCase(),r.breadth||null,r.len,r.mark,per,sets,{t:'n',v:r.adj,f:`F${rn}*E${rn}`},
-   {t:'n',v:u,f:`VLOOKUP(A${rn},table!A:B,2,0)`},{t:'n',v:wt,f:isPlate?`IF(B${rn}>1,B${rn}*C${rn}*H${rn}/1000000,C${rn}*H${rn}/1000)`:`H${rn}*C${rn}/1000`},
-   {t:'n',v:wt*r.adj,f:`I${rn}*G${rn}`},r.op||null,(r.short||r.excess)?`Short ${r.short||0} / Excess ${r.excess||0}`:null])});
+  const adjF=(r.short||r.excess)?`E${rn}*F${rn}+${r.short||0}-${r.excess||0}`:`E${rn}*F${rn}`;
+  lot.push([isPlate?String(r.size).replace(/MM/g,'mm'):String(r.size).toUpperCase(),r.len,r.breadth||null,r.mark,per,sets,{t:'n',v:r.adj,f:adjF},
+   {t:'n',v:u,f:`VLOOKUP(A${rn},table!A:B,2,0)`},{t:'n',v:wt,f:`IF(C${rn}>1,C${rn}*B${rn}*H${rn}/1000000,B${rn}*H${rn}/1000)`},
+   {t:'n',v:wt*r.adj,f:`G${rn}*I${rn}`},[r.op,(r.short||r.excess)?`Short ${r.short||0} / Excess ${r.excess||0}`:''].filter(Boolean).join(' ')||null])});
+ if(!lot.length){lot.push([null,null,null,'LOT ']);lotHead(true)}
  const hdr=(title,doc,cols)=>{const a=Array.from({length:11},()=>Array(cols).fill(null));
   a[0][0]='Quality Management System ';a[0][4]='Global Steel & Engineering Ltd (GSEL)';
   a[2][0]='Department';a[2][2]='Planning';a[2][4]=title;
@@ -2118,7 +2139,10 @@ async function downloadCP(){const rows=adjustedRows.length?adjustedRows:parseReq
    const first=r._first!==false,rn=angle.length+1;
   angle.push([first?size:null,first?len:null,first?qty:null,r['Mark No.'],cut,per,tot,first?rem:null,
    {t:'n',v:+(cut*tot*unitWt(size)/1000).toFixed(3),f:`ROUND(E${rn}*G${rn}*VLOOKUP("${size}",table!A:B,2,0)/1000,3)`},null,null,null,null])});
- const plateRows=[...rows.filter(r=>/^(PL|FB)/i.test(r.size)),...(window.__bomPlateRows||[])];
+ const plateKey=v=>{const pl=String(v).match(/PL\s*(\d+(?:\.\d+)?)/i),fb=String(v).match(/FB\s*(\d+(?:\.\d+)?)[xX*](\d+(?:\.\d+)?)/i);
+   return pl?[+pl[1],0]:fb?[+fb[2],+fb[1]]:[0,0]};
+  const plateRows=[...rows.filter(r=>/^(PL|FB)/i.test(r.size)),...(window.__bomPlateRows||[])]
+   .sort((a,b)=>{const ka=plateKey(a.size),kb=plateKey(b.size);return kb[0]-ka[0]||kb[1]-ka[1]||(+b.len||0)-(+a.len||0)});
  const plate=info(hdr('Cutting Plan','GSEL/4/PL/F-0051',11),11,false);
  plate[9]=['SIZE','LENGTH','BREADTH','Mark NO','QTY/TWR','Set Qty','Total Pcs','Unit Wt','Wt/ Pcs','Total Wt','Remarks'];
  plate[10]=['MM','MM','MM',null,'PCS',null,'PCS','KG','KG','KG',null];
