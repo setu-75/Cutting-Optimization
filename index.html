@@ -2002,15 +2002,68 @@ document.addEventListener('click',e=>{if(e.target.id==='optimize-btn'&&!bypass){
 // Complete cutting-plan workbook download
 function resultRows(){const t=$('optimization-results');if(!t)return[];const heads=[...t.querySelectorAll('thead th')].map(x=>x.textContent.trim());
  return [...t.querySelectorAll('tbody tr')].map(tr=>{const c=[...tr.children].map(x=>x.textContent.trim());const o={};heads.forEach((h,i)=>o[h]=c[i]);o._cells=c;return o})}
-function downloadCP(){const rows=adjustedRows.length?adjustedRows:parseReq().map(r=>({...r,short:0,excess:0,adj:r.qty}));
+async function writeStyledWorkbook(sheets,filename){
+ const wb=new ExcelJS.Workbook();const thin={style:'thin'},border={left:thin,right:thin,top:thin,bottom:thin};
+ const specs={Angle:{w:[16.855,12.711,9.141,14.855,8.855,10.285,9.141,12.57,12.285,9.426,15.57,6.855,20.711],
+   m:['A1:D2','A3:B4','C3:D4','E1:J2','E3:J4','I6:J6','I7:J7','L1:M1','L2:M2','L3:M3','L4:M4'],h:[14.1,14.1,14.1,14.1,6.75,15.75,15.75,15.75,18,8.25,47.25],titles:'6:11',margins:[.25,.25,.75,.75]},
+  Plate:{w:[16.711,11.711,9.141,17.57,9.141,6.426,10.426,11.285,15.426,10.855,15.285],
+   m:['A1:D2','A3:B4','C3:D4','E1:H2','E3:H4','G6:H6','G7:H7','G8:H8','J1:K1','J2:K2','J3:K3','J4:K4'],h:[14.1,14.1,14.1,14.1,4.5,20.25,15.75,15.75,15.75,7.5,15.75],titles:'6:12',margins:[.75,.75,1,1]},
+  MIR:{w:[6.57,10,16.285,10.141,9.141,13.855,9,17.711,15,13.57,12.426,14],
+   m:['A1:D2','A3:B4','C3:D4','E1:H2','E3:H4','H5:I5','H6:I6','H7:I7','K1:L1','K2:L2','K3:L3','K4:L4'],h:[14.1,14.1,14.1,14.1,20.1,20.1,20.1,18,9,47.25],titles:'5:10',margins:[.7,.7,.75,.75]}};
+ sheets.forEach(([name,data])=>{const ws=wb.addWorksheet(name),sp=specs[name];
+  data.forEach((row,ri)=>row.forEach((v,ci)=>{if(v===null||v===undefined)return;const cell=ws.getCell(ri+1,ci+1);
+   cell.value=(v&&typeof v==='object'&&v.f)?{formula:v.f,result:v.v}:v;
+   if(sp){cell.font={name:ri<4?'Cambria':name==='Plate'&&ri>=12?'Times New Roman':name==='MIR'?'Cambria':'Calibri',size:name==='MIR'&&ri<4?14:ri<4||(name==='Angle'&&ri===10)||name==='MIR'?12:name==='Plate'&&ri===10?10:11,bold:(ri>=5&&ri<9&&ci===0)||ri===(name==='MIR'?9:10)};
+    cell.border=border;cell.alignment={horizontal:ri<4||ri===(name==='MIR'?9:10)||name==='MIR'?'center':undefined,vertical:'center',wrapText:ri<4||ri===(name==='MIR'?9:10)}}
+   else cell.font={name:'Calibri',size:11}}));
+  if(sp){sp.w.forEach((w,i)=>ws.getColumn(i+1).width=w);sp.m.forEach(m=>ws.mergeCells(m));
+   sp.h.forEach((h,i)=>ws.getRow(i+1).height=h);if(name==='MIR')for(let i=11;i<=data.length;i++)ws.getRow(i).height=20.1;
+   ws.pageSetup={orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:sp.titles};
+   ws.pageMargins={left:sp.margins[0],right:sp.margins[1],top:sp.margins[2],bottom:sp.margins[3],header:.3,footer:.3};
+   // borders on blank cells in header/data area like CP-LOT format
+   const last=Math.max(data.length,name==='Plate'?13:name==='MIR'?11:12);
+   for(let r=1;r<=last;r++)for(let c=1;c<=sp.w.length;c++){const cell=ws.getCell(r,c);cell.border=border;
+    if(!cell.font||!cell.font.name)cell.font={name:'Calibri',size:11}}}
+  else ws.columns=(data[1]||data[0]||[]).map(()=>({width:18}));
+  ws.sheetView={showGridLines:true};ws.views=[{state:'normal',topLeftCell:'A1'}]});
+ const buf=await wb.xlsx.writeBuffer();const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+ a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+function plateUnitWt(size){const m=String(size).match(/(\d+(?:\.\d+)?)\s*mm/i);if(m)return +(m[1]*7.85).toFixed(3);
+ const f=String(size).match(/FB\s*(\d+)X(\d+)/i);return f?+(f[1]*f[2]*0.00785).toFixed(3):0}
+function plateWt(r){const u=plateUnitWt(r.size);return r.breadth>1?+(r.breadth*r.len*u/1000000).toFixed(6):+(r.len*u/1000).toFixed(6)}
+async function downloadCP(){const rows=adjustedRows.length?adjustedRows:parseReq().map(r=>({...r,short:0,excess:0,adj:r.qty}));
  const res=resultRows();const wb=XLSX.utils.book_new();const date=new Date().toLocaleDateString('en-GB');
  const lot=[['Cutting Plan','Generated '+date],['SIZE','LENGTH','BREADTH','MARK NO.','QTY/TWR','Set Qty','Total Qty','Short Qty (+)','Excess Qty (-)','WT/MTR','WT/PCS','TOTAL WT','REMARKS'],
   ...rows.map(r=>{const u=unitWt(r.size);return[r.size,r.len,'',r.mark,r.qty,1,r.adj,r.short,r.excess,u,+(u*r.len/1000).toFixed(3),+(u*r.len/1000*r.adj).toFixed(3),'Adjusted = Required + Short - Excess']})];
- const angle=[['Quality Management System','Global Steel & Engineering Ltd (GSEL)','Document No','GSEL/4/PL/F-0051'],['Department','Planning','Cutting Plan'],['Date:',date],[],
-  ...(res.length?[Object.keys(res[0]).filter(k=>k!=='_cells'),...res.map(r=>r._cells)]:[['Section Size','Section Length','Section Qty.','Mark No.','Cut length','Cut qty./ sec.','Total Cut Qty','Remaining/ Section']])];
- const plate=[['Quality Management System','Global Steel & Engineering Ltd (GSEL)','Document No','GSEL/4/PL/F-0051'],['Department','Planning','Cutting Plan (Plate)'],['Date:',date],[],
-  ['SIZE','LENGTH','BREADTH','Mark NO','QTY/TWR','Set Qty','Total Pcs','Unit Wt','Wt/ Pcs','Total Wt','Remarks'],
-  ...rows.filter(r=>/^PL/i.test(r.size)).map(r=>[r.size,r.len,'',r.mark,r.qty,1,r.adj,'','','',r.short||r.excess?'Short/Excess adjusted':''])];
+ const hdr=(title,doc,cols)=>{const a=Array.from({length:11},()=>Array(cols).fill(null));
+  a[0][0]='Quality Management System ';a[0][4]='Global Steel & Engineering Ltd (GSEL)';
+  a[2][0]='Department';a[2][2]='Planning';a[2][4]=title;
+  const dc=cols===13?10:8,vc=cols===11?9:10;
+  a[0][dc]='Document No';a[0][vc]=doc;a[1][dc]='Revision No';a[1][vc]=0;
+  a[2][dc]='Revision Date';a[2][vc]=0;a[3][dc]='Effective Date';a[3][vc]='28/09/2019';return a};
+ const info=(a,cols,mir)=>{const r=mir?4:5,tc=cols===13?8:cols===11?6:7,yc=cols===13?10:cols===11?8:9;
+  a[r][0]='Project:';a[r][tc]='Tower Name';a[r][yc]='Type';a[r][yc+1]='Qyt';a[r][yc+2]='Proto/Mass';
+  a[r+1][0]='Lot No:';a[r+1][yc+1]=1;a[r+1][yc+2]='Mass';
+  a[r+2][0]='Lot Description:';a[r+3][0]='Date:';a[r+3][mir?2:1]=date.replace(/\//g,'.');return a};
+ const angle=info(hdr('Cutting Plan','GSEL/4/PL/F-0051',13),13,false);
+ angle[10]=['Section Size','Section Length','Section Qty.','Mark No.','Cut length','Cut qty./ sec.','Total Cut Qty','Remaining/ Section','Cut length  Weight (Kg)','Prod Qty ','Sign & Date by m/c Eng.','Prod Qty ','Sign & Date by Shift Incharge'];
+ let prevKey='';
+ res.forEach(r=>{const size=String(r['Section Size']||'').toUpperCase().replace(/X/g,'X'),len=+String(r['Section Length']).replace(/[^0-9.]/g,''),qty=+r['Section Qty.']||1,
+  cut=+String(r['Cut length']).replace(/[^0-9.]/g,''),per=+String(r['Cut qty./sec']||r['Cut qty./ sec.']).replace(/[^0-9.]/g,'')||1,
+  tot=+String(r['Total Cut Qty']).replace(/[^0-9.]/g,'')||qty*per,rem=+String(r['Remaining / Section']).replace(/[^0-9.]/g,'');
+  const key=[size,len,qty,rem].join('|'),rn=angle.length+1;
+  angle.push([key===prevKey?null:size,key===prevKey?null:len,key===prevKey?null:qty,r['Mark No.'],cut,per,tot,key===prevKey?null:rem,
+   {t:'n',v:+(cut*tot*unitWt(size)/1000).toFixed(3),f:`ROUND(E${rn}*G${rn}*VLOOKUP("${size}",table!A:B,2,0)/1000,3)`},null,null,null,null]);prevKey=key});
+ const plateRows=rows.filter(r=>/^(PL|FB)/i.test(r.size));
+ const plate=info(hdr('Cutting Plan','GSEL/4/PL/F-0051',11),11,false);
+ plate[10]=['SIZE','LENGTH','BREADTH','Mark NO','QTY/TWR','Set Qty','Total Pcs','Unit Wt','Wt/ Pcs','Total Wt','Remarks'];
+ plate[11]=['MM','MM','MM',null,'PCS',null,'PCS','KG','KG','KG',null];
+ plateRows.forEach(r=>{const rn=plate.length+1;plate.push([r.size,r.len,r.breadth||null,r.mark,r.qty,1,
+  {t:'n',v:r.adj,f:`E${rn}*F${rn}`},{t:'n',v:plateUnitWt(r.size),f:`VLOOKUP(A${rn},table!A:B,2,0)`},
+  {t:'n',v:plateWt(r),f:`IF(C${rn}>1,C${rn}*B${rn}*H${rn}/1000000,B${rn}*H${rn}/1000)`},
+  {t:'n',v:+(plateWt(r)*r.adj).toFixed(3),f:`G${rn}*I${rn}`},r.short||r.excess?'Short/Excess adjusted':null])});
+ plate.push([null,null,null,null,null,null,null,null,'Total',{t:'n',v:+plateRows.reduce((a,r)=>a+plateWt(r)*r.adj,0).toFixed(3),f:`SUM(J13:J${plate.length})`},null]);
  // Updated stock: deduct bars actually used (reusable first, respecting the
  // quantities selected in Upload Stock), then add leftovers >=300mm as new
  // reusable for the next cutting plan.
@@ -2091,22 +2144,33 @@ function downloadCP(){const rows=adjustedRows.length?adjustedRows:parseReq().map
   ...updatedStock.map(r=>[r.kind,r.size,r.len,r.source||'',r.opening||0,r.used||0,r.added||0,r.updated,r.remarks||''])];
  // MIR from actual used bars + fresh/reusable allocation
  const mirMap={};updatedStock.filter(r=>r.used>0).forEach(r=>{const k=[r.kind,r.size,r.len,r.source||''].join('|');mirMap[k]=(mirMap[k]||0)+r.used});
- const mir=[['Quality Management System','Global Steel & Engineering Ltd (GSEL)','Document No','GSEL/4/PL/F-0053'],['Department','Planning','Material Issue Requisition (MIR)'],['Date:',date],[],
-  ['SL NO','Grade','Angle Size','Length (mm)','Qty (Pcs)','Weight(kg)','Priority Index','Alternative Size','Received QTY (Pcs)','Balance QTY (Pcs)','Signed By Receiver','Remarks'],
-  ...Object.entries(mirMap).map(([k,q],i)=>{const[kind,size,len,source]=k.split('|');return[i+1,/(H)/i.test(size)?'HT':'MS',size,+len,q,+(unitWt(size)*len/1000*q).toFixed(3),kind,'','','','',source]})];
+ const mir=info(hdr('Material Issue Requisition (MIR)','GSEL/4/PL/F-0053',12),12,true).slice(0,10);
+ mir[9]=['SL NO','Grade','Angle Size','Length (mm)','Qty (Pcs)','Weight(kg)','Priotity Index','Alternative Size','Recived QTY (Pcs)','Balance QTY (Pcs)','Signed By Reciever','Remarks'];
+ let sl=0;const mirAngleStart=mir.length+1;
+ Object.entries(mirMap).forEach(([k,q])=>{const[kind,size,len,source]=k.split('|'),sz=size.toUpperCase(),rn=mir.length+1;
+  mir.push([++sl,/\(H\)/i.test(sz)?'HT':'MS',sz,+len,q,{t:'n',v:+(unitWt(sz)*len/1000*q).toFixed(3),f:`ROUND(D${rn}*E${rn}*VLOOKUP(C${rn},table!A:B,2,0)/1000,3)`},null,null,null,null,null,kind==='Reusable'?(source||'Reusable'):'Fresh'])});
+ const mirAngleTotal=mir.length+1;
+ mir.push([null,'Total Weight Angle (Kg)',null,null,null,{t:'n',v:+Object.entries(mirMap).reduce((a,[k,q])=>{const[,size,len]=k.split('|');return a+unitWt(size)*len/1000*q},0).toFixed(3),f:`SUM(F${mirAngleStart}:F${mir.length})`},null,null,null,null,null,null]);
+ const plateSizes=[...new Set(plateRows.map(r=>r.size))],mirPlateStart=mir.length+1;
+ plateSizes.forEach(sz=>{const rn=mir.length+1,wt=plateRows.filter(r=>r.size===sz).reduce((a,r)=>a+plateWt(r)*r.adj,0);
+  mir.push([++sl,/\(H\)/i.test(sz)?'HT':'MS',sz,null,null,{t:'n',v:+(wt*1.035).toFixed(3),f:`ROUND(SUMIF(Plate!A:A,C${rn},Plate!J:J)*1.035,3)`},null,null,null,null,null,null])});
+ const mirPlateTotal=mir.length+1;
+ mir.push([null,'Total Weight PLATE (Kg)',null,null,null,{t:'n',v:+(plateRows.reduce((a,r)=>a+plateWt(r)*r.adj,0)*1.035).toFixed(3),f:plateSizes.length?`SUM(F${mirPlateStart}:F${mir.length})`:'0'},null,null,null,null,null,null]);
+ mir.push([null,'Grand Total Weight  (Kg)',null,null,null,{t:'n',v:+(mir[mirAngleTotal-1][5].v+mir[mirPlateTotal-1][5].v).toFixed(3),f:`F${mirAngleTotal}+F${mirPlateTotal}`},null,null,null,null,null,null]);
  const cp=[['Size','Mark No.','Required Qty','Short (+)','Excess (-)','Adjusted / CP Qty','Check'],
   ...rows.map(r=>[r.size,r.mark,r.qty,r.short,r.excess,r.adj,r.adj-(r.qty+r.short-r.excess)])];
  const lotSheet=[['Size','Mark No.','Lot Qty','Short (+)','Excess (-)','Adjusted Qty'],
   ...rows.map(r=>[r.size,r.mark,r.qty,r.short,r.excess,r.adj])];
- [['Lotsheet',lot],['Angle',angle],['Plate',plate],['MIR',mir],['CP',cp],['Lot',lotSheet],...maintainedStockSheets(updatedStock,date)].forEach(([name,data])=>{
-  const ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=(data[1]||data[0]||[]).map(()=>({wch:18}));XLSX.utils.book_append_sheet(wb,ws,name)});
- window.__lastUpdatedStock=updatedStock;window.__maintainedStockSheets=maintainedStockSheets;
- XLSX.writeFile(wb,'Cutting-Plan_Lotsheet-Angle-Plate-MIR-CP-Lot-Updated-Stock.xlsx');}
-function downloadUpdatedStock(){const rows=adjustedRows.length?adjustedRows:parseReq();const res=resultRows();
+ const tableSizes=[...new Set([...res.map(r=>String(r['Section Size']||'').toUpperCase()),...plateRows.map(r=>r.size)])].filter(Boolean);
+ const table=tableSizes.map(sz=>[sz,/^(PL|FB)/i.test(sz)?plateUnitWt(sz):unitWt(sz)]);
+ await writeStyledWorkbook([['table',table],['Lotsheet',lot],['Angle',angle],['Plate',plate],['MIR',mir],['CP',cp],['Lot',lotSheet],...maintainedStockSheets(updatedStock,date)],
+  'Cutting-Plan_Lotsheet-Angle-Plate-MIR-CP-Lot-Updated-Stock.xlsx');
+ window.__lastUpdatedStock=updatedStock;window.__maintainedStockSheets=maintainedStockSheets;}
+async function downloadUpdatedStock(){const rows=adjustedRows.length?adjustedRows:parseReq();const res=resultRows();
  // Reuse complete-plan computation by building its workbook data through the
  // same exposed state after a CP download; if not yet computed, compute here
  // from result table + uploaded/manual stock.
- if(!window.__lastUpdatedStock){const wf=XLSX.writeFile;XLSX.writeFile=()=>{};try{downloadCP()}finally{XLSX.writeFile=wf}}
+ if(!window.__lastUpdatedStock){const wf=XLSX.writeFile;XLSX.writeFile=()=>{};try{await downloadCP()}finally{XLSX.writeFile=wf}}
  const wb=XLSX.utils.book_new();const all=window.__lastUpdatedStock;
  const date=new Date().toLocaleDateString('en-GB');
  window.__maintainedStockSheets(all,date).forEach(([name,data])=>{
