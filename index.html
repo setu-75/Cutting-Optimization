@@ -1865,7 +1865,8 @@ function parseBom(wb,fileName){const found=[];let visible=wb.SheetNames.filter(s
  let sec={file:fileName,sheet:sn,name:sn,rows:[],plateRows:[]};const secs=[sec];
  for(let r=hi+1;r<rows.length;r++){const row=rows[r],size=angle(row[ix.size]),len=parseFloat(row[ix.len]),qty=parseFloat(row[ix.qty]);
   const afterMark=[ix.size,ix.len,ix.qty].filter(x=>x>ix.mark);const markEnd=afterMark.length?Math.min(...afterMark):ix.mark+1;
-  const mark=row.slice(ix.mark,markEnd).map(v=>String(v??'').trim()).filter(Boolean).join('').replace(/\s+/g,'');
+  const markParts=row.slice(ix.mark,markEnd).map(v=>String(v??'').trim().replace(/\s+/g,'')).filter(Boolean);
+  const mark=markParts.length>1?markParts[0].replace(/-+$/,'')+'-'+markParts.slice(1).join('').replace(/^-+/,''):(markParts[0]||'');
   const headText=String(row[ix.mark]??'').trim();
   const subMark=row.slice(ix.mark+1,markEnd).some(v=>String(v??'').trim());
   if(!String(row[ix.size]??'').trim()&&headText&&!subMark&&isNaN(qty)){sec={file:fileName,sheet:sn,name:headText,rows:[],plateRows:[]};secs.push(sec);continue}
