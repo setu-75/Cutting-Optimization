@@ -1972,10 +1972,12 @@ document.addEventListener('DOMContentLoaded',()=>{setTimeout(()=>{const toggles=
 <script>
 (function(){
 const $=id=>document.getElementById(id);let bypass=false,adjustedRows=[];
-function parseReq(){const lines=$('bulk-cut-pieces-input').value.trim().split(/\n/).filter(Boolean);if(lines.length<2)return[];
- const sep=lines[0].includes('\t')?'\t':/\s+/;const head=lines[0].split(sep).map(x=>x.toLowerCase());
- const ix={size:0,len:1,mark:2,qty:3,op:4};head.forEach((h,i)=>{if(h.includes('size'))ix.size=i;if(h.includes('length'))ix.len=i;if(h.includes('mark'))ix.mark=i;if(h.includes('quant')||h.includes('qty'))ix.qty=i;if(h.includes('oper'))ix.op=i});
- return lines.slice(1).map(l=>{const a=l.split(sep);return{size:a[ix.size],len:+a[ix.len],mark:a[ix.mark]||'-',qty:+a[ix.qty]||0,op:a[ix.op]||''}}).filter(r=>r.size&&r.len>0)}
+function parseReq(){const lines=$('bulk-cut-pieces-input').value.trim().split(/\n/).map(l=>l.trim()).filter(Boolean);if(!lines.length)return[];
+ const split=l=>l.includes('\t')?l.split('\t'):l.includes(',')?l.split(','):l.includes(';')?l.split(';'):l.split(/\s+/);
+ const head=split(lines[0]).map(x=>x.toLowerCase());
+ const hasHead=head.some(h=>h.includes('size')||h.includes('length')||h.includes('mark')||h.includes('quant')||h.includes('qty'));
+ const ix={size:0,len:1,mark:2,qty:3,op:4};if(hasHead)head.forEach((h,i)=>{if(h.includes('size'))ix.size=i;if(h.includes('length'))ix.len=i;if(h.includes('mark'))ix.mark=i;if(h.includes('quant')||h.includes('qty'))ix.qty=i;if(h.includes('oper'))ix.op=i});
+ return lines.slice(hasHead?1:0).map(l=>{const a=split(l).map(x=>x.trim());return{size:a[ix.size],len:+a[ix.len],mark:a[ix.mark]||'-',qty:+a[ix.qty]||0,op:a[ix.op]||''}}).filter(r=>r.size&&r.len>0)}
 function unitWt(size){const m=String(size).match(/(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)/i);if(!m)return 0;const a=+m[1],b=+m[2],t=+m[3];return +(((a+b-t)*t)*0.00785).toFixed(3)}
 function showModal(rows){const m=document.createElement('div');m.className='up-modal';
  m.innerHTML=`<div class="up-box" style="max-width:900px"><h3 style="font-size:20px;font-weight:700">Short / Excess Production আছে?</h3>
@@ -1999,9 +2001,14 @@ function showModal(rows){const m=document.createElement('div');m.className='up-m
    return{...r,short:sh,excess:ex,adj:Math.max(0,r.qty+sh-ex)}});
   $('bulk-cut-pieces-input').value=['Angle Size\tCut Length\tMark No.\tQuantity\tOperation',
    ...adjustedRows.filter(r=>r.adj>0).map(r=>`${r.size}\t${r.len}\t${r.mark}\t${r.adj}\t${r.op}`)].join('\n');
-  $('bulk-cut-pieces-input').dispatchEvent(new Event('input',{bubbles:true}));m.remove();bypass=true;$('optimize-btn').click();};
+  $('bulk-cut-pieces-input').dispatchEvent(new Event('input',{bubbles:true}));m.remove();bypass=true;const tb=$(window.__seTarget||'optimize-btn');tb.click();setTimeout(()=>{bypass=false},50);};
  m.querySelector('#se-none').onclick=()=>go(false);m.querySelector('#se-apply').onclick=()=>go(true);}
-document.addEventListener('click',e=>{if(e.target.id==='optimize-btn'&&!bypass){const rows=parseReq();if(rows.length){e.preventDefault();e.stopImmediatePropagation();showModal(rows)}}else if(e.target.id==='optimize-btn'){bypass=false}},true);
+document.addEventListener('click',e=>{const btn=e.target.closest&&e.target.closest('#optimize-btn,#deep-search-btn');if(!btn)return;
+ if(bypass){bypass=false;return}
+ const rows=parseReq();e.preventDefault();e.stopImmediatePropagation();
+ if(document.querySelector('.up-modal'))return;
+ if(rows.length){window.__seTarget=btn.id;showModal(rows)}
+ else alert('আগে BOM load করুন বা Required Cut Pieces-এ data দিন — তারপর Optimize করলে Short/Excess window আসবে।')},true);
 // Complete cutting-plan workbook download
 function resultRows(){const t=$('optimization-results');if(!t)return[];
  // Optimizer renders header inside tbody AND groups each cutting pattern
