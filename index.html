@@ -1849,8 +1849,22 @@ const angle=s=>{const m=String(s??'').trim().toUpperCase().match(/^(?:L\s*)?(\d+
 // BOM: telecom/transmission formats — Section=L125*125*12, Mark split over columns
 // before Section (e.g. S35M + H11), qty header may be "Reqd. per Tower".
 let bomSections=[];
+// Tower type (Setu, 22 Dec): telecom BOM has no combination and marking
+// takes NO G prefix; transmission marking ALWAYS takes G before every mark.
+function detectBomType(wb,fileName){let txt=String(fileName||'')+' ';
+ wb.SheetNames.forEach(sn=>{txt+=sn+' ';try{XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:''}).slice(0,90).forEach(r=>{txt+=r.join(' ')+' '})}catch(e){}});
+ txt=txt.toUpperCase().replace(/\s+/g,' ');
+ const score=words=>words.reduce((a,w)=>a+(txt.includes(w)?1:0),0);
+ const trans=score(['TRANSMISSION','POWER GRID','PGCB','TOWER COMBINATION','KV TOWER','WHEN CONNECT','BASIC BODY','C.T.P','EXTENSION','STRUCTURE(BOLT)']);
+ const tele=score(['SUMMIT','MICRO WAVE','MICROWAVE','BTS','LADDER & CABLE','CABLE TRAY','ARRESTOR','KMPH','FINAL BOM','GSM']);
+ if(trans>tele)return 'transmission';
+ if(tele>0)return 'telecom';
+ return wb.SheetNames.some(sn=>/^STRUCTURE$/i.test(sn.trim()))?'transmission':'telecom'}
+const markForType=(mark,type)=>{const m=String(mark??'').trim();if(!m||m==='-')return m;
+ if(type==='transmission')return /^G/i.test(m)?m:'G'+m;
+ return /^G(?=[A-Z]\d)/i.test(m)?m.slice(1):m};
 const bomLabel=name=>name.replace(/\.(xlsx|xls|csv)$/i,'').replace(/^4D1_BOM_-?/i,'4D1 ').replace(/_+/g,' ').replace(/\s+/g,' ').trim();
-function parseBom(wb,fileName){const found=[];let visible=wb.SheetNames.filter(sn=>{const st=wb.Workbook&&wb.Workbook.Sheets&&wb.Workbook.Sheets.find(x=>x.name===sn);return !st||(!st.Hidden&&(st.state===undefined||st.state===0||st.state==='visible'))});
+function parseBom(wb,fileName){const found=[],bomType=detectBomType(wb,fileName);let visible=wb.SheetNames.filter(sn=>{const st=wb.Workbook&&wb.Workbook.Sheets&&wb.Workbook.Sheets.find(x=>x.name===sn);return !st||(!st.Hidden&&(st.state===undefined||st.state===0||st.state==='visible'))});
  if(!visible.length)visible=wb.SheetNames.filter(sn=>!/^lib$/i.test(sn.trim()));
  const structure=visible.filter(sn=>/STRUCTURE/i.test(sn)&&!/BOLT/i.test(sn));
  let sheets=structure.length?structure:visible;
@@ -1862,14 +1876,14 @@ function parseBom(wb,fileName){const found=[];let visible=wb.SheetNames.filter(s
  if(hi<0)return;const h=rows[hi].map(norm);
  const ix={mark:h.findIndex(x=>x.includes('MARK')),size:h.findIndex(x=>x==='SECTION'||x==='SIZE'||x.includes('ANGLESIZE')||x==='SEC'||x.includes('MEMBER')),len:h.findIndex(x=>x.includes('LENGTH')||x==='LENMM'||x==='LEN'),qty:h.findIndex(x=>x.includes('QTY')||x.includes('QUANTITY')||x.includes('REQD')||x.includes('REQUIRED')||x==='NOS'||x==='PCS'||x.includes('NOPCS')),op:h.findIndex(x=>x.includes('OPERATION')),width:h.findIndex(x=>x.includes('WIDTH')||x.includes('BREADTH'))};
  if(ix.mark<0)ix.mark=0;
- let sec={file:fileName,sheet:sn,name:sn,rows:[],plateRows:[]};const secs=[sec];
+ let sec={file:fileName,sheet:sn,name:sn,type:bomType,rows:[],plateRows:[]};const secs=[sec];
  for(let r=hi+1;r<rows.length;r++){const row=rows[r],size=angle(row[ix.size]),len=parseFloat(row[ix.len]),qty=parseFloat(row[ix.qty]);
   const afterMark=[ix.size,ix.len,ix.qty].filter(x=>x>ix.mark);const markEnd=afterMark.length?Math.min(...afterMark):ix.mark+1;
   const markParts=row.slice(ix.mark,markEnd).map(v=>String(v??'').trim().replace(/\s+/g,'')).filter(Boolean);
   const mark=markParts.length>1?markParts[0].replace(/-+$/,'')+'-'+markParts.slice(1).join('').replace(/^-+/,''):(markParts[0]||'');
   const headText=String(row[ix.mark]??'').trim();
   const subMark=row.slice(ix.mark+1,markEnd).some(v=>String(v??'').trim());
-  if(!String(row[ix.size]??'').trim()&&headText&&!subMark&&isNaN(qty)){sec={file:fileName,sheet:sn,name:headText,rows:[],plateRows:[]};secs.push(sec);continue}
+  if(!String(row[ix.size]??'').trim()&&headText&&!subMark&&isNaN(qty)){sec={file:fileName,sheet:sn,name:headText,type:bomType,rows:[],plateRows:[]};secs.push(sec);continue}
   if(size&&len>0&&qty>0)sec.rows.push({size,len,mark:mark||'-',qty,order:r,op:ix.op>=0?String(row[ix.op]??'').trim():''});
   const secTxt=String(row[ix.size]??'').trim(),pm=secTxt.match(/(\d+(?:\.\d+)?)\s*mm\s*PL\b\s*(\(H\))?/i)||secTxt.match(/^PL\s*(\d+(?:\.\d+)?)\s*mm\s*(\(H\))?/i),fm=secTxt.match(/FB\s*(\d+(?:\.\d+)?)\s*[xX*]\s*(\d+(?:\.\d+)?)\s*(\(H\))?/i);
   if((pm||fm)&&len>0&&qty>0)sec.plateRows.push({order:r,size:pm?`PL ${pm[1]}mm${pm[2]?'(H)':''}`:`FB ${fm[1]}X${fm[2]}${fm[3]?'(H)':''}`,len,breadth:ix.width>=0?parseFloat(row[ix.width])||0:0,mark:mark||'-',qty,op:ix.op>=0?String(row[ix.op]??'').trim():''});}
@@ -1878,10 +1892,11 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 function bomModal(fileCount,errors){const body=document.createElement('div');body.innerHTML=`<p>${fileCount}টা BOM file: প্রতিটা extension/section select করুন, প্রতিটার set দিন। Column auto-mapped (Mark / Size / Length / Qty)। Angle cutting plan-এ যাবে; Plate line Plate/MIR sheet-এ যাবে।</p>`;
  errors.forEach(e=>{const d=document.createElement('div');d.className='up-row';d.innerHTML=`<span style="color:#fca5a5">⚠ ${esc(e.name)} — ${esc(e.error)}</span>`;body.append(d)});
  let lastFile='';
- bomSections.forEach((s,i)=>{if(s.file!==lastFile){lastFile=s.file;const fh=document.createElement('div');fh.style.cssText='font-weight:700;margin-top:12px;color:#fbbf24';fh.textContent=bomLabel(s.file);body.append(fh)}
+ bomSections.forEach((s,i)=>{if(s.file!==lastFile){lastFile=s.file;const fh=document.createElement('div');fh.style.cssText='font-weight:700;margin-top:12px;color:#fbbf24';fh.innerHTML=esc(bomLabel(s.file))+' &nbsp;<label style="font-weight:400;color:#e5e7eb">Tower: <select data-type-file="'+esc(s.file)+'" style="color:#111"><option value="telecom"'+(s.type==='telecom'?' selected':'')+'>Telecom (marking-এ G নয়)</option><option value="transmission"'+(s.type==='transmission'?' selected':'')+'>Transmission (marking-এর আগে G)</option></select></label>';body.append(fh)}
   const pcs=s.rows.reduce((a,r)=>a+r.qty,0)+(s.plateRows||[]).reduce((a,r)=>a+r.qty,0);const showName=/^STRUCTURE$/i.test(s.name)?'Angle lines':s.name;const d=document.createElement('div');d.className='up-row';d.innerHTML=`<label><input type="checkbox" checked data-i="${i}"> ${esc(showName)} <small>(${s.rows.length+(s.plateRows||[]).length} lines, ${pcs} pcs/set)</small></label><label>Set <input type="number" min="0" step="any" value="1" data-set="${i}"></label>`;body.append(d)});
- modal('Upload BOM — Extensions & Sets',body,()=>{let out=['Angle Size\tCut Length\tMark No.\tQuantity\tOperation'],bomOrder=0;window.__bomPlateRows=[];window.__bomMeta=[];
-  body.querySelectorAll('input[type=checkbox]:checked').forEach(c=>{const s=bomSections[c.dataset.i],sets=parseFloat(body.querySelector(`[data-set="${c.dataset.i}"]`).value)||0;[...s.rows.map(r=>({...r,_plate:false})),...(s.plateRows||[]).map(r=>({...r,_plate:true}))].sort((a,b)=>(a.order??0)-(b.order??0)).forEach(r=>{const ord=bomOrder++;if(r._plate)window.__bomPlateRows.push({...r,bomOrder:ord,perSet:r.qty,sets,section:s.name,file:s.file,qty:r.qty*sets,adj:r.qty*sets,short:0,excess:0});else{out.push(`${r.size}\t${r.len}\t${r.mark}\t${r.qty*sets}\t${r.op||''}`);window.__bomMeta.push({...r,bomOrder:ord,perSet:r.qty,sets,section:s.name,file:s.file})}})});
+ modal('Upload BOM — Extensions & Sets',body,()=>{let out=['Angle Size\tCut Length\tMark No.\tQuantity\tOperation'],bomOrder=0;window.__bomPlateRows=[];window.__bomMeta=[];window.__bomTypes={};
+  body.querySelectorAll('[data-type-file]').forEach(sel=>window.__bomTypes[sel.dataset.typeFile]=sel.value);
+  body.querySelectorAll('input[type=checkbox]:checked').forEach(c=>{const s=bomSections[c.dataset.i],sets=parseFloat(body.querySelector(`[data-set="${c.dataset.i}"]`).value)||0,type=(window.__bomTypes||{})[s.file]||s.type||'telecom';[...s.rows.map(r=>({...r,_plate:false})),...(s.plateRows||[]).map(r=>({...r,_plate:true}))].sort((a,b)=>(a.order??0)-(b.order??0)).forEach(r0=>{const r={...r0,mark:markForType(r0.mark,type)};const ord=bomOrder++;if(r._plate)window.__bomPlateRows.push({...r,type,bomOrder:ord,perSet:r.qty,sets,section:s.name,file:s.file,qty:r.qty*sets,adj:r.qty*sets,short:0,excess:0});else{out.push(`${r.size}\t${r.len}\t${r.mark}\t${r.qty*sets}\t${r.op||''}`);window.__bomMeta.push({...r,type,bomOrder:ord,perSet:r.qty,sets,section:s.name,file:s.file})}})});
   $('bulk-cut-pieces-input').value=out.join('\n');$('bulk-cut-pieces-input').dispatchEvent(new Event('input',{bubbles:true}));alert('BOM loaded: '+(out.length-1)+' cut lines. Now upload/select stock.');});}
 // Stock: GSEL updated-stock format = fresh sheet (Size/Length/Current Stock)
 // + Reusable sheet (Size/Length/Qty/.../Current Stock in last such column).
@@ -1963,7 +1978,7 @@ function stockModal(name){const body=document.createElement('div');
    $('bulk-cut-pieces-input').value=lines.map((line,i)=>{if(i===0)return line;const parts=line.split('\t');const size=angle(parts[0]);if(size&&altMap[size])parts[0]=altMap[size];return parts.join('\t')}).join('\n');
    $('bulk-cut-pieces-input').dispatchEvent(new Event('input',{bubbles:true}));}
   alert('Stock loaded: '+(out.length-1)+' size/length lines ('+selected.length+' selected).'+(missing.length?' সতর্ক: alternate size selected stock-এ নেই: '+[...new Set(missing)].join(', '):''));});}
-window.__stockTest={parseStock,parseBom,get rows(){return stockRows}};
+window.__stockTest={parseStock,parseBom,detectBomType,markForType,get rows(){return stockRows}};
 document.addEventListener('DOMContentLoaded',()=>{setTimeout(()=>{const toggles=document.querySelectorAll('.im-toggle');if(toggles[0])btn('Upload BOM',toggles[0],()=>pickBomFiles(files=>{bomSections=[];const errors=[];files.forEach(f=>{if(f.error){errors.push(f);return}const secs=parseBom(f.wb,f.name);if(secs.length)bomSections.push(...secs);else errors.push({name:f.name,error:'Mark/Size/Length/Qty column বা angle line পাওয়া যায়নি'})});bomSections.length?bomModal(files.length,errors):alert('কোনো BOM-এই Mark/Size/Length/Qty column পাওয়া যায়নি।')}));
  if(toggles[1])btn('Upload Stock',toggles[1],()=>pick('.xlsx,.xls,.csv',(wb,name)=>{parseStock(wb);stockRows.length?stockModal(name):alert('Stock size/length/qty পাওয়া যায়নি।')}));},300)});
 })();
@@ -2102,12 +2117,12 @@ async function downloadCP(suppressDownload){const rows=adjustedRows.length?adjus
   .sort((a,b)=>a._ord-b._ord);
  // LOT Sheet exactly like 4D1_lot_sheet.xlsx sample (Setu, 22 Dec)
  const lot=[];let lastSec=null,secCount=0;
- const lotHead=first=>{lot.push(['SIZE','LENGTH','BREADTH',first?'Mark NO':'GMARK NO.-','QTY/TWR','Set Qty','Total Qty','WT/MTR','WT/PCS','TOTAL WT','REMARKS']);
-  lot.push(['MM','MM','MM',first?null:'G-','PCS',null,null,'KG','KG','KG',null])};
+ const lotHead=(first,type)=>{const g=!first&&type==='transmission';lot.push(['SIZE','LENGTH','BREADTH',g?'GMARK NO.-':'Mark NO','QTY/TWR','Set Qty','Total Qty','WT/MTR','WT/PCS','TOTAL WT','REMARKS']);
+  lot.push(['MM','MM','MM',g?'G-':null,'PCS',null,null,'KG','KG','KG',null])};
  lotRows.forEach(r=>{const secKey=(r.file||'')+'|'+(r.section||'');
   if(secKey!==lastSec){lastSec=secKey;secCount++;
    const title=String(r.section&&!/^STRUCTURE$/i.test(r.section)?r.section:(r.file?r.file.replace(/\.(xlsx|xls|csv)$/i,'').replace(/_+/g,' '):'LOT')).toUpperCase();
-   lot.push([null,null,null,title+' ']);lotHead(secCount===1)}
+   lot.push([null,null,null,title+' ']);lotHead(secCount===1,r.type||(window.__bomTypes||{})[r.file])}
   const rn=lot.length+1,per=r.perSet??r.qty,sets=r.sets||1,isPlate=/^(PL|FB|RODS)/i.test(r.size),u=isPlate?plateUnitWt(r.size):unitWt(r.size),wt=isPlate?plateWt(r):u*r.len/1000;
   const adjF=(r.short||r.excess)?`E${rn}*F${rn}+${r.short||0}-${r.excess||0}`:`E${rn}*F${rn}`;
   lot.push([isPlate?String(r.size).replace(/MM/g,'mm'):String(r.size).toUpperCase(),r.len,r.breadth||null,r.mark,per,sets,{t:'n',v:r.adj,f:adjF},
