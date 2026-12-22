@@ -1878,7 +1878,7 @@ function bomModal(fileCount,errors){const body=document.createElement('div');bod
 // Stock: GSEL updated-stock format = fresh sheet (Size/Length/Current Stock)
 // + Reusable sheet (Size/Length/Qty/.../Current Stock in last such column).
 // Detail/note/indent sheets are NOT counted again.
-let stockRows=[],stockExcluded=[];
+let stockRows=[],stockExcluded=[];window.__uploadedStock=null;
 const visibleSheets=wb=>wb.SheetNames.filter(sn=>{const st=wb.Workbook&&wb.Workbook.Sheets&&wb.Workbook.Sheets.find(x=>x.name===sn);return !st||st.state===0||st.state==='visible'});
 const sheetRows=(wb,sn)=>XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:''});
 function parseStock(wb){stockRows=[];stockExcluded=[];const sheets=visibleSheets(wb);
@@ -1939,6 +1939,7 @@ function stockModal(name){const body=document.createElement('div');
  demands.forEach(ds=>{const d=document.createElement('div');d.className='up-row';d.innerHTML=`<span>${ds}</span><select data-alt="${esc(ds)}"><option value="">Same size</option>${stockSizes.filter(s=>s!==ds).map(s=>`<option>${s}</option>`).join('')}</select>`;body.append(d)});
  modal('Upload Stock — Select Sizes / Lengths',body,()=>{
   const selected=[...body.querySelectorAll('#up-stock-list input:checked')].map(c=>stockRows[c.dataset.i]);
+  window.__uploadedStock={fileName:name,rows:stockRows.map(r=>({...r})),excluded:stockExcluded.map(r=>({...r})),selected:selected.map(r=>({...r}))};
   const merged={};selected.forEach(r=>{const k=r.size+'|'+r.len;merged[k]=merged[k]||{size:r.size,len:r.len,qty:0};merged[k].qty+=r.qty});
   const out=['Stock Angle Size\tStock Length\tQuantity',...Object.values(merged).map(r=>`${r.size}\t${r.len}\t${r.qty}`)];
   $('bulk-stock-angles-input').value=out.join('\n');$('bulk-stock-angles-input').dispatchEvent(new Event('input',{bubbles:true}));
@@ -1998,25 +1999,67 @@ function downloadCP(){const rows=adjustedRows.length?adjustedRows:parseReq().map
  const plate=[['Quality Management System','Global Steel & Engineering Ltd (GSEL)','Document No','GSEL/4/PL/F-0051'],['Department','Planning','Cutting Plan (Plate)'],['Date:',date],[],
   ['SIZE','LENGTH','BREADTH','Mark NO','QTY/TWR','Set Qty','Total Pcs','Unit Wt','Wt/ Pcs','Total Wt','Remarks'],
   ...rows.filter(r=>/^PL/i.test(r.size)).map(r=>[r.size,r.len,'',r.mark,r.qty,1,r.adj,'','','',r.short||r.excess?'Short/Excess adjusted':''])];
- // MIR: aggregate stock bars actually used, from result table if parsable
- const mirMap={};res.forEach(r=>{const c=r._cells;const size=c.find(x=>/\d+x\d+x\d+/i.test(x));const nums=c.map(x=>parseFloat(String(x).replace(/,/g,''))).filter(x=>!isNaN(x));
-  if(size&&nums.length>=2){const len=Math.max(...nums.filter(n=>n>=700&&n<=20000),0);if(len){const k=size+'|'+len;mirMap[k]=(mirMap[k]||0)+1}}});
+ // Updated stock: deduct bars actually used (reusable first, respecting the
+ // quantities selected in Upload Stock), then add leftovers >=300mm as new
+ // reusable for the next cutting plan.
+ const normSize=v=>{const m=String(v??'').trim().toUpperCase().match(/(\d+(?:\.\d+)?)\s*[xX*]\s*(\d+(?:\.\d+)?)\s*[xX*]\s*(\d+(?:\.\d+)?)\s*(\(H\)|HT)?/);return m?`${m[1]}x${m[2]}x${m[3]}${m[4]?'(H)':''}`:String(v??'').trim()};
+ const num=v=>{const n=parseFloat(String(v??'').replace(/,/g,''));return isNaN(n)?0:n};
+ function usedBars(){const out=[];
+  res.forEach(r=>{const size=normSize(r['Section Size']);const len=num(r['Section Length']);const qty=num(r['Section Qty.'])||1;const rem=num(r['Remaining / Section']);
+   if(size&&len>0)out.push({size,len,qty,remaining:rem})});
+  return out}
+ function openingStock(){const up=window.__uploadedStock;
+  if(up&&up.rows&&up.rows.length){const selKey=r=>[r.kind,r.size,r.len,r.source].join('|');const selCount={};
+   (up.selected||[]).forEach(r=>{selCount[selKey(r)]=(selCount[selKey(r)]||0)+r.qty});
+   const rows=up.rows.map(r=>({...r,opening:r.qty,selectedQty:Math.min(r.qty,selCount[selKey(r)]||0)}));
+   (up.excluded||[]).forEach(r=>rows.push({kind:r.kind,size:r.size,len:r.len,qty:r.qty,opening:r.qty,selectedQty:0,source:'Zero/negative in uploaded stock'}));
+   return rows}
+  const lines=$('bulk-stock-angles-input').value.trim().split(/\n/).filter(Boolean);
+  return lines.slice(1).map(l=>{const a=l.split(/\t|,/);return{kind:'Fresh',size:normSize(a[0]),len:num(a[1]),qty:num(a[2]),opening:num(a[2]),selectedQty:num(a[2]),source:'Available Stock input'}}).filter(r=>r.size&&r.len>0)}
+ function computeUpdatedStock(opening,used){const rows=opening.map(r=>({...r,size:normSize(r.size),used:0,added:0,remarks:''}));
+  const kindRank={Reusable:0,Fresh:1,Stock:2};
+  used.forEach(u=>{let left=u.qty;const cand=rows.filter(r=>r.size===u.size&&+r.len===+u.len&&(r.selectedQty||0)>r.used)
+    .sort((a,b)=>(kindRank[a.kind]??3)-(kindRank[b.kind]??3));
+   cand.forEach(r=>{if(left<=0)return;const take=Math.min(left,(r.selectedQty||0)-r.used);r.used+=take;left-=take});
+   if(left>0)rows.push({kind:'Fresh',size:u.size,len:u.len,opening:0,selectedQty:0,used:left,added:0,source:'Used in CP but not in selected uploaded stock',remarks:'WARNING: used qty exceeds selected stock'});
+   if(u.remaining>=300)rows.push({kind:'Reusable',size:u.size,len:Math.round(u.remaining),opening:0,selectedQty:0,used:0,added:u.qty,source:'New reusable from this CP',remarks:'Leftover >=300mm added for next CP'});});
+  rows.forEach(r=>{r.updated=(r.opening||0)-r.used+r.added});
+  return rows}
+ const used=usedBars();const updatedStock=computeUpdatedStock(openingStock(),used);
+ const stockHead=['Kind','Size','Length (mm)','Source','Opening Qty','Used in CP','New Reusable Added','Updated / Current Stock Qty','Remarks'];
+ const stockData=[['Updated Stock — used fresh/reusable deducted; leftover >=300mm added as new reusable'],stockHead,
+  ...updatedStock.map(r=>[r.kind,r.size,r.len,r.source||'',r.opening||0,r.used||0,r.added||0,r.updated,r.remarks||''])];
+ // MIR from actual used bars + fresh/reusable allocation
+ const mirMap={};updatedStock.filter(r=>r.used>0).forEach(r=>{const k=[r.kind,r.size,r.len,r.source||''].join('|');mirMap[k]=(mirMap[k]||0)+r.used});
  const mir=[['Quality Management System','Global Steel & Engineering Ltd (GSEL)','Document No','GSEL/4/PL/F-0053'],['Department','Planning','Material Issue Requisition (MIR)'],['Date:',date],[],
   ['SL NO','Grade','Angle Size','Length (mm)','Qty (Pcs)','Weight(kg)','Priority Index','Alternative Size','Received QTY (Pcs)','Balance QTY (Pcs)','Signed By Receiver','Remarks'],
-  ...Object.entries(mirMap).map(([k,q],i)=>{const[size,len]=k.split('|');return[i+1,/(H)/i.test(size)?'HT':'MS',size,+len,q,+(unitWt(size)*len/1000*q).toFixed(3),'Fresh','','','','','']})];
+  ...Object.entries(mirMap).map(([k,q],i)=>{const[kind,size,len,source]=k.split('|');return[i+1,/(H)/i.test(size)?'HT':'MS',size,+len,q,+(unitWt(size)*len/1000*q).toFixed(3),kind,'','','','',source]})];
  const cp=[['Size','Mark No.','Required Qty','Short (+)','Excess (-)','Adjusted / CP Qty','Check'],
   ...rows.map(r=>[r.size,r.mark,r.qty,r.short,r.excess,r.adj,r.adj-(r.qty+r.short-r.excess)])];
  const lotSheet=[['Size','Mark No.','Lot Qty','Short (+)','Excess (-)','Adjusted Qty'],
   ...rows.map(r=>[r.size,r.mark,r.qty,r.short,r.excess,r.adj])];
- [['Lotsheet',lot],['Angle',angle],['Plate',plate],['MIR',mir],['CP',cp],['Lot',lotSheet]].forEach(([name,data])=>{
-  const ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=data[1]?data[1].map(()=>({wch:16})):[];XLSX.utils.book_append_sheet(wb,ws,name)});
- XLSX.writeFile(wb,'Cutting-Plan_Lotsheet-Angle-Plate-MIR-CP-Lot.xlsx');}
+ [['Lotsheet',lot],['Angle',angle],['Plate',plate],['MIR',mir],['CP',cp],['Lot',lotSheet],['Updated Stock',stockData]].forEach(([name,data])=>{
+  const ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=(data[1]||data[0]||[]).map(()=>({wch:18}));XLSX.utils.book_append_sheet(wb,ws,name)});
+ window.__lastUpdatedStock=updatedStock;
+ XLSX.writeFile(wb,'Cutting-Plan_Lotsheet-Angle-Plate-MIR-CP-Lot-Updated-Stock.xlsx');}
+function downloadUpdatedStock(){const rows=adjustedRows.length?adjustedRows:parseReq();const res=resultRows();
+ // Reuse complete-plan computation by building its workbook data through the
+ // same exposed state after a CP download; if not yet computed, compute here
+ // from result table + uploaded/manual stock.
+ if(!window.__lastUpdatedStock){downloadCP();return}
+ const wb=XLSX.utils.book_new();const all=window.__lastUpdatedStock;
+ const head=['Kind','Size','Length (mm)','Source','Opening Qty','Used in CP','New Reusable Added','Current Stock','Remarks'];
+ const mk=list=>[head,...list.map(r=>[r.kind,r.size,r.len,r.source||'',r.opening||0,r.used||0,r.added||0,r.updated,r.remarks||''])];
+ [['Updated Stock',mk(all)],['Fresh Stock Updated',mk(all.filter(r=>r.kind!=='Reusable'))],['Reusable Updated',mk(all.filter(r=>r.kind==='Reusable'))]].forEach(([name,data])=>{
+  const ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=head.map(()=>({wch:18}));XLSX.utils.book_append_sheet(wb,ws,name)});
+ XLSX.writeFile(wb,'Updated-Angle-Stock_After-Cutting-Plan.xlsx');}
 const obs=new MutationObserver(()=>{const sec=$('output-section');
  if(sec&&!sec.classList.contains('hidden')&&!$('download-complete-cp-btn')){
-  const b=document.createElement('button');b.id='download-complete-cp-btn';b.className='btn btn-primary';b.textContent='Download Complete Cutting Plan (Lotsheet/Angle/Plate/MIR/CP/Lot)';
-  b.onclick=downloadCP;const ref=$('download-xlsx-btn');if(ref)ref.after(b);}});
+  const b=document.createElement('button');b.id='download-complete-cp-btn';b.className='btn btn-primary';b.textContent='Download Complete Cutting Plan + Updated Stock';
+  b.onclick=downloadCP;const ref=$('download-xlsx-btn');if(ref)ref.after(b);
+  const b2=document.createElement('button');b2.id='download-updated-stock-btn';b2.className='btn btn-primary';b2.textContent='Download Updated Stock';b2.onclick=downloadUpdatedStock;b.after(b2);}});
 document.addEventListener('DOMContentLoaded',()=>obs.observe(document.body,{attributes:true,subtree:true,attributeFilter:['class']}));
-window.__seTest={parseReq,unitWt};
+window.__seTest={parseReq,unitWt,downloadCP,downloadUpdatedStock};
 })();
 </script>
 </body>
