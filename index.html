@@ -1997,15 +1997,17 @@ function showModal(rows){const m=document.createElement('div');m.className='up-m
  m.addEventListener('input',upd);
  m.querySelector('#se-filter').oninput=e=>{const q=e.target.value.toLowerCase();tb.querySelectorAll('tr').forEach(tr=>tr.style.display=!q||tr.dataset.search.includes(q)?'':'none')};
  m.querySelector('#se-cancel').onclick=()=>m.remove();
- const go=use=>{adjustedRows=rows.map((r,i)=>{const sh=use?(+m.querySelector(`[data-short="${i}"]`).value||0):0,ex=use?(+m.querySelector(`[data-excess="${i}"]`).value||0):0;
+ const go=use=>{const all=rows.map((r,i)=>{const sh=use?(+m.querySelector(`[data-short="${i}"]`).value||0):0,ex=use?(+m.querySelector(`[data-excess="${i}"]`).value||0):0;
    return{...r,short:sh,excess:ex,adj:Math.max(0,r.qty+sh-ex)}});
+  adjustedRows=all.filter(r=>!r._plate);
+  all.filter(r=>r._plate).forEach(r=>{const p=(window.__bomPlateRows||[])[r._pi];if(p){p.baseAdj=p.baseAdj??p.adj;p.short=r.short;p.excess=r.excess;p.adj=r.adj}});
   $('bulk-cut-pieces-input').value=['Angle Size\tCut Length\tMark No.\tQuantity\tOperation',
    ...adjustedRows.filter(r=>r.adj>0).map(r=>`${r.size}\t${r.len}\t${r.mark}\t${r.adj}\t${r.op}`)].join('\n');
   $('bulk-cut-pieces-input').dispatchEvent(new Event('input',{bubbles:true}));m.remove();bypass=true;const tb=$(window.__seTarget||'optimize-btn');tb.click();setTimeout(()=>{bypass=false},50);};
  m.querySelector('#se-none').onclick=()=>go(false);m.querySelector('#se-apply').onclick=()=>go(true);}
 document.addEventListener('click',e=>{const btn=e.target.closest&&e.target.closest('#optimize-btn,#deep-search-btn');if(!btn)return;
  if(bypass){bypass=false;return}
- const rows=parseReq();e.preventDefault();e.stopImmediatePropagation();
+ const rows=[...parseReq().map(r=>({...r,_plate:false})),...(window.__bomPlateRows||[]).map((r,i)=>({size:r.size,len:r.len,mark:r.mark,qty:r.baseAdj??r.adj,op:r.op||'',_plate:true,_pi:i}))];e.preventDefault();e.stopImmediatePropagation();
  if(document.querySelector('.up-modal'))return;
  if(rows.length){window.__seTarget=btn.id;showModal(rows)}
  else alert('আগে BOM load করুন বা Required Cut Pieces-এ data দিন — তারপর Optimize করলে Short/Excess window আসবে।')},true);
@@ -2087,7 +2089,7 @@ function plateUnitWt(size){const m=String(size).match(/(\d+(?:\.\d+)?)\s*mm/i);i
 function plateWt(r){const u=plateUnitWt(r.size);return r.breadth>1?+(r.breadth*r.len*u/1000000).toFixed(6):+(r.len*u/1000).toFixed(6)}
 async function downloadCP(){const rows=adjustedRows.length?adjustedRows:parseReq().map(r=>({...r,short:0,excess:0,adj:r.qty}));
  const res=resultRows();const wb=XLSX.utils.book_new();const date=new Date().toLocaleDateString('en-GB');
- const meta=window.__bomMeta||[];const metaFor=r=>meta.find(m=>m.mark===r.mark&&String(m.size).toUpperCase()===String(r.size).toUpperCase()&&+m.len===+r.len)||{};
+ const meta=window.__bomMeta||[];const metaSeen={};const metaFor=r=>{const k=[r.mark,String(r.size).toUpperCase(),+r.len].join('|');const n=metaSeen[k]=(metaSeen[k]||0)+1;return meta.filter(m=>m.mark===r.mark&&String(m.size).toUpperCase()===String(r.size).toUpperCase()&&+m.len===+r.len)[n-1]||{}};
  // Angle patterns big -> small (leg, leg, thickness, then section length)
  const sizeKey=v=>{const m=String(v).match(/(\d+(?:\.\d+)?)[xX*](\d+(?:\.\d+)?)[xX*](\d+(?:\.\d+)?)/);return m?[+m[1],+m[2],+m[3]]:[0,0,0]};
  const patterns=[];res.forEach(r=>{if(r._first!==false||!patterns.length)patterns.push([]);patterns[patterns.length-1].push(r)});
@@ -2096,7 +2098,7 @@ async function downloadCP(){const rows=adjustedRows.length?adjustedRows:parseReq
   return (+String(b[0]['Section Length']).replace(/[^0-9.]/g,'')||0)-(+String(a[0]['Section Length']).replace(/[^0-9.]/g,'')||0)});
  const resSorted=patterns.flat();res.length=0;res.push(...resSorted);
  // LOT rows in exact BOM order (angle + plate interleaved as in BOM)
- const lotRows=[...rows.map((r,i)=>({...r,...metaFor(r),adj:r.adj,_ord:(metaFor(r).bomOrder??i)})),...(window.__bomPlateRows||[]).map((r,i)=>({...r,_ord:(r.bomOrder??100000+i)}))]
+ const lotRows=[...rows.map((r,i)=>{const mf=metaFor(r);return{...r,...mf,adj:r.adj,_ord:(mf.bomOrder??i)}}),...(window.__bomPlateRows||[]).map((r,i)=>({...r,_ord:(r.bomOrder??100000+i)}))]
   .sort((a,b)=>a._ord-b._ord);
  // LOT Sheet exactly like 4D1_lot_sheet.xlsx sample (Setu, 22 Dec)
  const lot=[];let lastSec=null,secCount=0;
@@ -2147,7 +2149,7 @@ async function downloadCP(){const rows=adjustedRows.length?adjustedRows:parseReq
  plate[9]=['SIZE','LENGTH','BREADTH','Mark NO','QTY/TWR','Set Qty','Total Pcs','Unit Wt','Wt/ Pcs','Total Wt','Remarks'];
  plate[10]=['MM','MM','MM',null,'PCS',null,'PCS','KG','KG','KG',null];
  plateRows.forEach(r=>{const rn=plate.length+1;plate.push([String(r.size).replace(/MM/g,'mm'),r.len,r.breadth||null,r.mark,r.perSet??r.qty,r.sets||1,
-  {t:'n',v:r.adj,f:`E${rn}*F${rn}`},{t:'n',v:plateUnitWt(r.size),f:`VLOOKUP(A${rn},table!A:B,2,0)`},
+  {t:'n',v:r.adj,f:(r.short||r.excess)?`E${rn}*F${rn}+${r.short||0}-${r.excess||0}`:`E${rn}*F${rn}`},{t:'n',v:plateUnitWt(r.size),f:`VLOOKUP(A${rn},table!A:B,2,0)`},
   {t:'n',v:plateWt(r),f:`IF(C${rn}>1,C${rn}*B${rn}*H${rn}/1000000,B${rn}*H${rn}/1000)`},
   {t:'n',v:+(plateWt(r)*r.adj).toFixed(3),f:`G${rn}*I${rn}`},r.short||r.excess?'Short/Excess adjusted':null])});
  // Updated stock: deduct bars actually used (reusable first, respecting the
@@ -2233,7 +2235,7 @@ async function downloadCP(){const rows=adjustedRows.length?adjustedRows:parseReq
  const mir=info(hdr('Material Issue Requisition (MIR)','GSEL/4/PL/F-0053',12),12,true).slice(0,10);
  mir[9]=['SL NO','Grade','Angle Size','Length (mm)','Qty (Pcs)','Weight(kg)','Priotity Index','Alternative Size','Recived QTY (Pcs)','Balance QTY (Pcs)','Signed By Reciever','Remarks'];
  let sl=0;const mirAngleStart=mir.length+1;
- Object.entries(mirMap).forEach(([k,q])=>{const[kind,size,len,source]=k.split('|'),sz=size.toUpperCase(),rn=mir.length+1;
+ Object.entries(mirMap).sort((a,b)=>{const ka=sizeKey(a[0].split('|')[1]),kb=sizeKey(b[0].split('|')[1]);for(let i=0;i<3;i++)if(kb[i]!==ka[i])return kb[i]-ka[i];return (+b[0].split('|')[2]||0)-(+a[0].split('|')[2]||0)}).forEach(([k,q])=>{const[kind,size,len,source]=k.split('|'),sz=size.toUpperCase(),rn=mir.length+1;
   mir.push([++sl,'HT',sz,+len,q,{t:'n',v:+(unitWt(sz)*len/1000*q).toFixed(3),f:`ROUND(D${rn}*E${rn}*VLOOKUP(C${rn},table!A:B,2,0)/1000,3)`},null,null,null,null,null,kind==='Reusable'?(source||'Reusable'):'Fresh'])});
  const mirAngleTotal=mir.length+1;
  mir.push([null,'Total Weight Angle (Kg)',null,null,null,{t:'n',v:+Object.entries(mirMap).reduce((a,[k,q])=>{const[,size,len]=k.split('|');return a+unitWt(size)*len/1000*q},0).toFixed(3),f:`SUM(F${mirAngleStart}:F${mir.length})`},null,null,null,null,null,null]);
