@@ -1835,5 +1835,189 @@ function mcUnitReset(){mcUnitManual=false;mcCalc()}
 document.getElementById('mcUnit').oninput=function(){mcUnitManual=true;mcCalc()};
 mcRender();
 </script>
+
+<style>.up-btn{margin-left:.5rem}.up-modal{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:99999;display:flex;align-items:center;justify-content:center}.up-box{background:#1f2937;color:#fff;max-width:760px;width:94%;max-height:88vh;overflow:auto;border-radius:14px;padding:20px}.up-row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid #374151}.up-row input[type=number]{width:80px;color:#111}.up-row select{color:#111;max-width:220px}</style>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+function btn(label,after,fn){const b=document.createElement('button');b.type='button';b.className='im-toggle up-btn';b.textContent=label;b.onclick=fn;after.after(b);return b}
+function modal(title,body,onApply){const m=document.createElement('div');m.className='up-modal';m.innerHTML=`<div class="up-box"><h3 style="font-size:20px;font-weight:700">${title}</h3><div class="up-body"></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn" data-x>Cancel</button><button class="btn btn-primary" data-ok>Apply</button></div></div>`;m.querySelector('.up-body').append(body);document.body.append(m);m.querySelector('[data-x]').onclick=()=>m.remove();m.querySelector('[data-ok]').onclick=()=>{onApply();m.remove()}}
+function pick(accept,cb){const i=document.createElement('input');i.type='file';i.accept=accept;i.onchange=async()=>{if(!i.files[0])return;try{const buf=await i.files[0].arrayBuffer();cb(XLSX.read(buf,{type:'array'}),i.files[0].name)}catch(e){alert('File পড়া যায়নি: '+e.message)}};i.click()}
+function pickBomFiles(cb){const i=document.createElement('input');i.type='file';i.multiple=true;i.accept='.xlsx,.xls,.csv';i.onchange=async()=>{const files=[...i.files];if(!files.length)return;const out=[];for(const f of files){try{const buf=await f.arrayBuffer();out.push({name:f.name,wb:XLSX.read(buf,{type:'array'})})}catch(e){out.push({name:f.name,error:e.message})}}cb(out)};i.click()}
+const norm=s=>String(s??'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+const angle=s=>{const m=String(s??'').trim().toUpperCase().match(/^(?:L\s*)?(\d+(?:\.\d+)?)\s*[*X]\s*(\d+(?:\.\d+)?)\s*[*X]\s*(\d+(?:\.\d+)?)\s*(\(H\)|HT)?/);return m?`${m[1]}x${m[2]}x${m[3]}${m[4]?' (H)'.trim():''}`:null};
+// BOM: telecom/transmission formats — Section=L125*125*12, Mark split over columns
+// before Section (e.g. S35M + H11), qty header may be "Reqd. per Tower".
+let bomSections=[];
+const bomLabel=name=>name.replace(/\.(xlsx|xls|csv)$/i,'').replace(/^4D1_BOM_-?/i,'4D1 ').replace(/_+/g,' ').replace(/\s+/g,' ').trim();
+function parseBom(wb,fileName){const found=[];const visible=wb.SheetNames.filter(sn=>{const st=wb.Workbook&&wb.Workbook.Sheets&&wb.Workbook.Sheets.find(x=>x.name===sn);return !st||st.state===0||st.state==='visible'});
+ const structure=visible.filter(sn=>/STRUCTURE/i.test(sn)&&!/BOLT/i.test(sn));
+ const sheets=structure.length?structure:visible;
+ sheets.forEach(sn=>{const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:''});
+ const hi=rows.findIndex(r=>{const h=r.map(norm);return h.some(x=>x==='SECTION'||x==='SIZE'||x.includes('ANGLESIZE'))&&h.some(x=>x.includes('LENGTH'))&&h.some(x=>x.includes('QTY')||x.includes('QUANTITY')||x.includes('REQD')||x.includes('REQUIRED'))});
+ if(hi<0)return;const h=rows[hi].map(norm);
+ const ix={mark:h.findIndex(x=>x.includes('MARK')),size:h.findIndex(x=>x==='SECTION'||x==='SIZE'||x.includes('ANGLESIZE')),len:h.findIndex(x=>x.includes('LENGTH')),qty:h.findIndex(x=>x.includes('QTY')||x.includes('QUANTITY')||x.includes('REQD')||x.includes('REQUIRED')),op:h.findIndex(x=>x.includes('OPERATION'))};
+ let sec={file:fileName,sheet:sn,name:sn,rows:[]};const secs=[sec];
+ for(let r=hi+1;r<rows.length;r++){const row=rows[r],size=angle(row[ix.size]),len=parseFloat(row[ix.len]),qty=parseFloat(row[ix.qty]);
+  const afterMark=[ix.size,ix.len,ix.qty].filter(x=>x>ix.mark);const markEnd=afterMark.length?Math.min(...afterMark):ix.mark+1;
+  const mark=row.slice(ix.mark,markEnd).map(v=>String(v??'').trim()).filter(Boolean).join('').replace(/\s+/g,'');
+  const headText=String(row[ix.mark]??'').trim();
+  const subMark=row.slice(ix.mark+1,markEnd).some(v=>String(v??'').trim());
+  if(!String(row[ix.size]??'').trim()&&headText&&!subMark&&isNaN(qty)){sec={file:fileName,sheet:sn,name:headText,rows:[]};secs.push(sec);continue}
+  if(size&&len>0&&qty>0)sec.rows.push({size,len,mark:mark||'-',qty,op:ix.op>=0?String(row[ix.op]??'').trim():''});}
+ secs.filter(s=>s.rows.length).forEach(s=>found.push(s));});return found}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function bomModal(fileCount,errors){const body=document.createElement('div');body.innerHTML=`<p>${fileCount}টা BOM file: প্রতিটা extension/section select করুন, প্রতিটার set দিন। Column auto-mapped (Mark / Size / Length / Qty)। Plate/bolt/accessory line বাদ — শুধু angle।</p>`;
+ errors.forEach(e=>{const d=document.createElement('div');d.className='up-row';d.innerHTML=`<span style="color:#fca5a5">⚠ ${esc(e.name)} — ${esc(e.error)}</span>`;body.append(d)});
+ let lastFile='';
+ bomSections.forEach((s,i)=>{if(s.file!==lastFile){lastFile=s.file;const fh=document.createElement('div');fh.style.cssText='font-weight:700;margin-top:12px;color:#fbbf24';fh.textContent=bomLabel(s.file);body.append(fh)}
+  const pcs=s.rows.reduce((a,r)=>a+r.qty,0);const showName=/^STRUCTURE$/i.test(s.name)?'Angle lines':s.name;const d=document.createElement('div');d.className='up-row';d.innerHTML=`<label><input type="checkbox" checked data-i="${i}"> ${esc(showName)} <small>(${s.rows.length} lines, ${pcs} pcs/set)</small></label><label>Set <input type="number" min="0" step="any" value="1" data-set="${i}"></label>`;body.append(d)});
+ modal('Upload BOM — Extensions & Sets',body,()=>{let out=['Angle Size\tCut Length\tMark No.\tQuantity\tOperation'];
+  body.querySelectorAll('input[type=checkbox]:checked').forEach(c=>{const s=bomSections[c.dataset.i],sets=parseFloat(body.querySelector(`[data-set="${c.dataset.i}"]`).value)||0;s.rows.forEach(r=>out.push(`${r.size}\t${r.len}\t${r.mark}\t${r.qty*sets}\t${r.op||''}`))});
+  $('bulk-cut-pieces-input').value=out.join('\n');$('bulk-cut-pieces-input').dispatchEvent(new Event('input',{bubbles:true}));alert('BOM loaded: '+(out.length-1)+' cut lines. Now upload/select stock.');});}
+// Stock: GSEL updated-stock format = fresh sheet (Size/Length/Current Stock)
+// + Reusable sheet (Size/Length/Qty/.../Current Stock in last such column).
+// Detail/note/indent sheets are NOT counted again.
+let stockRows=[],stockExcluded=[];
+const visibleSheets=wb=>wb.SheetNames.filter(sn=>{const st=wb.Workbook&&wb.Workbook.Sheets&&wb.Workbook.Sheets.find(x=>x.name===sn);return !st||st.state===0||st.state==='visible'});
+const sheetRows=(wb,sn)=>XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:''});
+function parseStock(wb){stockRows=[];stockExcluded=[];const sheets=visibleSheets(wb);
+ // Fresh: prefer a non-Reusable sheet whose header has Size + Length + Current Stock
+ let freshSheet=null,freshHead=null;
+ for(const sn of sheets){if(/reusable/i.test(sn))continue;const rows=sheetRows(wb,sn);
+  const hi=rows.findIndex(r=>{const h=r.map(norm);return h.includes('SIZE')&&h.some(x=>x.includes('LENGTH'))&&h.includes('CURRENTSTOCK')});
+  if(hi>=0){freshSheet=sn;freshHead={rows,hi};break}}
+ if(freshSheet){const {rows,hi}=freshHead,h=rows[hi].map(norm);
+  const ix={size:h.indexOf('SIZE'),len:h.findIndex(x=>x.includes('LENGTH')),qty:h.indexOf('CURRENTSTOCK')};
+  for(let r=hi+1;r<rows.length;r++){const size=angle(rows[r][ix.size]),len=parseFloat(rows[r][ix.len]),qty=parseFloat(rows[r][ix.qty]);
+   if(!size||!(len>0)||isNaN(qty))continue;
+   if(qty>0)stockRows.push({kind:'Fresh',sheet:freshSheet,size,len,qty,source:freshSheet});
+   else stockExcluded.push({kind:'Fresh',size,len,qty});}}
+ // Reusable pool
+ const rSheet=sheets.find(sn=>/^reusable$/i.test(sn.trim()))||sheets.find(sn=>/reusable/i.test(sn)&&!/summit|new reusable|note/i.test(sn));
+ if(rSheet){const rows=sheetRows(wb,rSheet);
+  const hi=rows.findIndex(r=>{const h=r.map(norm);return h[0]==='SIZE'&&h.some(x=>x.includes('LENGTH'))&&h.includes('CURRENTSTOCK')});
+  if(hi>=0){const h=rows[hi].map(norm);
+   const hAbove=hi>0?rows[hi-1].map(norm):[];
+   const ix={size:0,len:h.findIndex(x=>x.includes('LENGTH')),qty:Math.max(h.lastIndexOf('CURRENTSTOCK'),hAbove.lastIndexOf('CURRENTSTOCK')),source:h.indexOf('SOURCE')};
+   const isAngleRow=r=>angle(r[ix.size])&&parseFloat(r[ix.len])>0&&!isNaN(parseFloat(r[ix.qty]));
+   // initial old inventory: contiguous angle rows right after header
+   let r=hi+1;const pool=[];
+   while(r<rows.length&&isAngleRow(rows[r])){pool.push({row:rows[r],source:'Old reusable inventory'});r++}
+   // appended blocks start at first Source-labelled row; embedded old CP
+   // section blocks between initial inventory and there are not stock.
+   let firstSrc=-1;for(let i=r;i<rows.length;i++){if(ix.source>=0&&String(rows[i][ix.source]??'').trim()&&isAngleRow(rows[i])){firstSrc=i;break}}
+   if(firstSrc>=0){let label='New reusable';
+    for(let i=firstSrc;i<rows.length;i++){const row=rows[i];
+     if(isAngleRow(row)){const src=ix.source>=0?String(row[ix.source]??'').trim():'';pool.push({row,source:src||label})}
+     else if(String(row[0]??'').trim()&&!angle(row[0]))label=String(row[0]).trim();}}
+   pool.forEach(({row,source})=>{const size=angle(row[ix.size]),len=parseFloat(row[ix.len]),qty=parseFloat(row[ix.qty]);
+    if(qty>0)stockRows.push({kind:'Reusable',sheet:rSheet,size,len,qty,source});
+    else stockExcluded.push({kind:'Reusable',size,len,qty});});}}
+ // Generic fallback (simple Size/Length/Qty or Item Name ...x6M + Pcs)
+ if(!stockRows.length){for(const sn of sheets){if(/note|indent|summary/i.test(sn))continue;const rows=sheetRows(wb,sn);
+   rows.forEach(row=>{const txt=row.join(' ');const m=txt.match(/(\d+(?:\.\d+)?)\s*[xX]\s*(\d+(?:\.\d+)?)\s*[xX]\s*(\d+(?:\.\d+)?)\s*(?:mm)?\s*[xX]\s*(\d+(?:\.\d+)?)\s*(m|mm)\b/i);
+    if(m){let len=parseFloat(m[4]);if(m[5].toLowerCase()==='m')len*=1000;const nums=row.map(v=>parseFloat(v)).filter(v=>!isNaN(v));const qty=nums.find(v=>Number.isInteger(v)&&v>0&&v<100000);const ht=/\bHT\b|\(H\)/i.test(txt);
+     if(qty)stockRows.push({kind:'Stock',sheet:sn,size:`${m[1]}x${m[2]}x${m[3]}${ht?'(H)':''}`,len:Math.round(len),qty,source:sn})}});}}
+ const kindOrder={Fresh:0,Reusable:1,Stock:2};
+ stockRows.sort((a,b)=>kindOrder[a.kind]-kindOrder[b.kind]||a.size.localeCompare(b.size,undefined,{numeric:true})||a.len-b.len);
+ return stockRows}
+function demandSizes(){const out=[];$('bulk-cut-pieces-input').value.split(/\n/).slice(1).forEach(line=>{const size=angle(line.split(/\t|,/)[0]);if(size&&!out.includes(size))out.push(size)});return out}
+function stockModal(name){const body=document.createElement('div');
+ const fresh=stockRows.filter(r=>r.kind==='Fresh'),reu=stockRows.filter(r=>r.kind==='Reusable');
+ const pcs=a=>a.reduce((x,r)=>x+r.qty,0);
+ body.innerHTML=`<p>${esc(name)}<br>Fresh: ${fresh.length} size/length, ${pcs(fresh)} pcs &nbsp;|&nbsp; Reusable: ${reu.length} size/length, ${pcs(reu)} pcs<br><small>Current Stock qty-ই নেওয়া হয়েছে। Zero/negative ${stockExcluded.length} line বাদ। Reusable 700mm-এর নিচে select করা যাবে না (rule: 700-এর নিচে use নয়)।</small></p><input type="search" id="up-stock-filter" placeholder="Size search… যেমন 90x90" style="width:100%;color:#111;padding:6px;margin:8px 0"><div style="max-height:42vh;overflow:auto" id="up-stock-list"></div><h4 style="margin-top:14px;font-weight:700">Alternate Size</h4><p>Demand size-এর বদলে অন্য stock size use করতে চাইলে বাছুন।</p>`;
+ const list=body.querySelector('#up-stock-list');let lastKind='';
+ stockRows.forEach((r,i)=>{if(r.kind!==lastKind){lastKind=r.kind;const fh=document.createElement('div');fh.style.cssText='font-weight:700;margin-top:12px;color:#fbbf24';fh.dataset.kindHead=r.kind;fh.textContent=r.kind==='Fresh'?'Fresh Stock':r.kind==='Reusable'?'Reusable Stock':'Stock';list.append(fh)}
+  const d=document.createElement('div');d.className='up-row';d.dataset.search=(r.kind+' '+r.size+' '+r.len+' '+r.source).toLowerCase();
+  const blocked=r.kind==='Reusable'&&r.len<700;
+  d.innerHTML=`<label><input type="checkbox" ${blocked?'disabled':'checked'} data-i="${i}"> ${r.size} × ${r.len} mm <small>${esc(r.source)}${blocked?' — 700mm-এর নিচে, use নয়':''}</small></label><span>Qty ${r.qty}</span>`;list.append(d)});
+ body.querySelector('#up-stock-filter').oninput=e=>{const q=e.target.value.trim().toLowerCase();list.querySelectorAll('.up-row').forEach(d=>d.style.display=!q||d.dataset.search.includes(q)?'':'none')};
+ const stockSizes=[...new Set(stockRows.map(r=>r.size))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ const demands=demandSizes();
+ if(!demands.length){const d=document.createElement('div');d.innerHTML='<small>আগে BOM load করলে demand size অনুযায়ী alternate বাছা যাবে।</small>';body.append(d)}
+ demands.forEach(ds=>{const d=document.createElement('div');d.className='up-row';d.innerHTML=`<span>${ds}</span><select data-alt="${esc(ds)}"><option value="">Same size</option>${stockSizes.filter(s=>s!==ds).map(s=>`<option>${s}</option>`).join('')}</select>`;body.append(d)});
+ modal('Upload Stock — Select Sizes / Lengths',body,()=>{
+  const selected=[...body.querySelectorAll('#up-stock-list input:checked')].map(c=>stockRows[c.dataset.i]);
+  const merged={};selected.forEach(r=>{const k=r.size+'|'+r.len;merged[k]=merged[k]||{size:r.size,len:r.len,qty:0};merged[k].qty+=r.qty});
+  const out=['Stock Angle Size\tStock Length\tQuantity',...Object.values(merged).map(r=>`${r.size}\t${r.len}\t${r.qty}`)];
+  $('bulk-stock-angles-input').value=out.join('\n');$('bulk-stock-angles-input').dispatchEvent(new Event('input',{bubbles:true}));
+  const selectedSizes=new Set(selected.map(r=>r.size));const missing=[];
+  const altMap={};body.querySelectorAll('[data-alt]').forEach(sel=>{if(sel.value){altMap[sel.dataset.alt]=sel.value;if(!selectedSizes.has(sel.value))missing.push(sel.value)}});
+  if(Object.keys(altMap).length){const lines=$('bulk-cut-pieces-input').value.split(/\n/);
+   $('bulk-cut-pieces-input').value=lines.map((line,i)=>{if(i===0)return line;const parts=line.split('\t');const size=angle(parts[0]);if(size&&altMap[size])parts[0]=altMap[size];return parts.join('\t')}).join('\n');
+   $('bulk-cut-pieces-input').dispatchEvent(new Event('input',{bubbles:true}));}
+  alert('Stock loaded: '+(out.length-1)+' size/length lines ('+selected.length+' selected).'+(missing.length?' সতর্ক: alternate size selected stock-এ নেই: '+[...new Set(missing)].join(', '):''));});}
+document.addEventListener('DOMContentLoaded',()=>{setTimeout(()=>{const toggles=document.querySelectorAll('.im-toggle');if(toggles[0])btn('Upload BOM',toggles[0],()=>pickBomFiles(files=>{bomSections=[];const errors=[];files.forEach(f=>{if(f.error){errors.push(f);return}const secs=parseBom(f.wb,f.name);if(secs.length)bomSections.push(...secs);else errors.push({name:f.name,error:'Mark/Size/Length/Qty column বা angle line পাওয়া যায়নি'})});bomSections.length?bomModal(files.length,errors):alert('কোনো BOM-এই Mark/Size/Length/Qty column পাওয়া যায়নি।')}));
+ if(toggles[1])btn('Upload Stock',toggles[1],()=>pick('.xlsx,.xls,.csv',(wb,name)=>{parseStock(wb);stockRows.length?stockModal(name):alert('Stock size/length/qty পাওয়া যায়নি।')}));},300)});
+})();
+</script>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);let bypass=false,adjustedRows=[];
+function parseReq(){const lines=$('bulk-cut-pieces-input').value.trim().split(/\n/).filter(Boolean);if(lines.length<2)return[];
+ const sep=lines[0].includes('\t')?'\t':/\s+/;const head=lines[0].split(sep).map(x=>x.toLowerCase());
+ const ix={size:0,len:1,mark:2,qty:3,op:4};head.forEach((h,i)=>{if(h.includes('size'))ix.size=i;if(h.includes('length'))ix.len=i;if(h.includes('mark'))ix.mark=i;if(h.includes('quant')||h.includes('qty'))ix.qty=i;if(h.includes('oper'))ix.op=i});
+ return lines.slice(1).map(l=>{const a=l.split(sep);return{size:a[ix.size],len:+a[ix.len],mark:a[ix.mark]||'-',qty:+a[ix.qty]||0,op:a[ix.op]||''}}).filter(r=>r.size&&r.len>0)}
+function unitWt(size){const m=String(size).match(/(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)/i);if(!m)return 0;const a=+m[1],b=+m[2],t=+m[3];return +(((a+b-t)*t)*0.00785).toFixed(3)}
+function showModal(rows){const m=document.createElement('div');m.className='up-modal';
+ m.innerHTML=`<div class="up-box" style="max-width:900px"><h3 style="font-size:20px;font-weight:700">Short / Excess Production আছে?</h3>
+ <p><b>Short Qty</b> = কম হয়েছে, আরও লাগবে (+) &nbsp;|&nbsp; <b>Excess Qty</b> = বেশি হয়েছে, কম লাগবে (−)<br>
+ <b>Adjusted Qty = Required + Short − Excess</b> — এই qty দিয়েই Lotsheet ও cutting plan হবে। না থাকলে খালি রাখুন।</p>
+ <input type="search" id="se-filter" placeholder="Mark search…" style="width:100%;color:#111;padding:6px;margin:8px 0">
+ <div style="max-height:52vh;overflow:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th align="left">Mark No.</th><th align="left">Size</th><th>Length</th><th>Required</th><th>Short (+)</th><th>Excess (−)</th><th>Adjusted</th></tr></thead><tbody id="se-body"></tbody></table></div>
+ <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button id="se-cancel">Cancel</button><button id="se-none">No Short/Excess — Optimize</button><button id="se-apply" style="background:#f59e0b;color:#111;font-weight:700;padding:6px 14px;border-radius:6px">Apply & Optimize</button></div></div>`;
+ document.body.append(m);const tb=m.querySelector('#se-body');
+ rows.forEach((r,i)=>{const tr=document.createElement('tr');tr.dataset.search=(r.mark+' '+r.size).toLowerCase();
+  tr.innerHTML=`<td>${r.mark}</td><td>${r.size}</td><td align="center">${r.len}</td><td align="center">${r.qty}</td>
+  <td><input type="number" min="0" value="0" data-short="${i}" style="width:80px;color:#111"></td>
+  <td><input type="number" min="0" value="0" data-excess="${i}" style="width:80px;color:#111"></td>
+  <td align="center" data-adj="${i}"><b>${r.qty}</b></td>`;tb.append(tr)});
+ const upd=()=>rows.forEach((r,i)=>{const sh=+m.querySelector(`[data-short="${i}"]`).value||0,ex=+m.querySelector(`[data-excess="${i}"]`).value||0;
+  m.querySelector(`[data-adj="${i}"]`).innerHTML='<b>'+Math.max(0,r.qty+sh-ex)+'</b>'});
+ m.addEventListener('input',upd);
+ m.querySelector('#se-filter').oninput=e=>{const q=e.target.value.toLowerCase();tb.querySelectorAll('tr').forEach(tr=>tr.style.display=!q||tr.dataset.search.includes(q)?'':'none')};
+ m.querySelector('#se-cancel').onclick=()=>m.remove();
+ const go=use=>{adjustedRows=rows.map((r,i)=>{const sh=use?(+m.querySelector(`[data-short="${i}"]`).value||0):0,ex=use?(+m.querySelector(`[data-excess="${i}"]`).value||0):0;
+   return{...r,short:sh,excess:ex,adj:Math.max(0,r.qty+sh-ex)}});
+  $('bulk-cut-pieces-input').value=['Angle Size\tCut Length\tMark No.\tQuantity\tOperation',
+   ...adjustedRows.filter(r=>r.adj>0).map(r=>`${r.size}\t${r.len}\t${r.mark}\t${r.adj}\t${r.op}`)].join('\n');
+  $('bulk-cut-pieces-input').dispatchEvent(new Event('input',{bubbles:true}));m.remove();bypass=true;$('optimize-btn').click();};
+ m.querySelector('#se-none').onclick=()=>go(false);m.querySelector('#se-apply').onclick=()=>go(true);}
+document.addEventListener('click',e=>{if(e.target.id==='optimize-btn'&&!bypass){const rows=parseReq();if(rows.length){e.preventDefault();e.stopImmediatePropagation();showModal(rows)}}else if(e.target.id==='optimize-btn'){bypass=false}},true);
+// Complete cutting-plan workbook download
+function resultRows(){const t=$('optimization-results');if(!t)return[];const heads=[...t.querySelectorAll('thead th')].map(x=>x.textContent.trim());
+ return [...t.querySelectorAll('tbody tr')].map(tr=>{const c=[...tr.children].map(x=>x.textContent.trim());const o={};heads.forEach((h,i)=>o[h]=c[i]);o._cells=c;return o})}
+function downloadCP(){const rows=adjustedRows.length?adjustedRows:parseReq().map(r=>({...r,short:0,excess:0,adj:r.qty}));
+ const res=resultRows();const wb=XLSX.utils.book_new();const date=new Date().toLocaleDateString('en-GB');
+ const lot=[['Cutting Plan','Generated '+date],['SIZE','LENGTH','BREADTH','MARK NO.','QTY/TWR','Set Qty','Total Qty','Short Qty (+)','Excess Qty (-)','WT/MTR','WT/PCS','TOTAL WT','REMARKS'],
+  ...rows.map(r=>{const u=unitWt(r.size);return[r.size,r.len,'',r.mark,r.qty,1,r.adj,r.short,r.excess,u,+(u*r.len/1000).toFixed(3),+(u*r.len/1000*r.adj).toFixed(3),'Adjusted = Required + Short - Excess']})];
+ const angle=[['Quality Management System','Global Steel & Engineering Ltd (GSEL)','Document No','GSEL/4/PL/F-0051'],['Department','Planning','Cutting Plan'],['Date:',date],[],
+  ...(res.length?[Object.keys(res[0]).filter(k=>k!=='_cells'),...res.map(r=>r._cells)]:[['Section Size','Section Length','Section Qty.','Mark No.','Cut length','Cut qty./ sec.','Total Cut Qty','Remaining/ Section']])];
+ const plate=[['Quality Management System','Global Steel & Engineering Ltd (GSEL)','Document No','GSEL/4/PL/F-0051'],['Department','Planning','Cutting Plan (Plate)'],['Date:',date],[],
+  ['SIZE','LENGTH','BREADTH','Mark NO','QTY/TWR','Set Qty','Total Pcs','Unit Wt','Wt/ Pcs','Total Wt','Remarks'],
+  ...rows.filter(r=>/^PL/i.test(r.size)).map(r=>[r.size,r.len,'',r.mark,r.qty,1,r.adj,'','','',r.short||r.excess?'Short/Excess adjusted':''])];
+ // MIR: aggregate stock bars actually used, from result table if parsable
+ const mirMap={};res.forEach(r=>{const c=r._cells;const size=c.find(x=>/\d+x\d+x\d+/i.test(x));const nums=c.map(x=>parseFloat(String(x).replace(/,/g,''))).filter(x=>!isNaN(x));
+  if(size&&nums.length>=2){const len=Math.max(...nums.filter(n=>n>=700&&n<=20000),0);if(len){const k=size+'|'+len;mirMap[k]=(mirMap[k]||0)+1}}});
+ const mir=[['Quality Management System','Global Steel & Engineering Ltd (GSEL)','Document No','GSEL/4/PL/F-0053'],['Department','Planning','Material Issue Requisition (MIR)'],['Date:',date],[],
+  ['SL NO','Grade','Angle Size','Length (mm)','Qty (Pcs)','Weight(kg)','Priority Index','Alternative Size','Received QTY (Pcs)','Balance QTY (Pcs)','Signed By Receiver','Remarks'],
+  ...Object.entries(mirMap).map(([k,q],i)=>{const[size,len]=k.split('|');return[i+1,/(H)/i.test(size)?'HT':'MS',size,+len,q,+(unitWt(size)*len/1000*q).toFixed(3),'Fresh','','','','','']})];
+ const cp=[['Size','Mark No.','Required Qty','Short (+)','Excess (-)','Adjusted / CP Qty','Check'],
+  ...rows.map(r=>[r.size,r.mark,r.qty,r.short,r.excess,r.adj,r.adj-(r.qty+r.short-r.excess)])];
+ const lotSheet=[['Size','Mark No.','Lot Qty','Short (+)','Excess (-)','Adjusted Qty'],
+  ...rows.map(r=>[r.size,r.mark,r.qty,r.short,r.excess,r.adj])];
+ [['Lotsheet',lot],['Angle',angle],['Plate',plate],['MIR',mir],['CP',cp],['Lot',lotSheet]].forEach(([name,data])=>{
+  const ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=data[1]?data[1].map(()=>({wch:16})):[];XLSX.utils.book_append_sheet(wb,ws,name)});
+ XLSX.writeFile(wb,'Cutting-Plan_Lotsheet-Angle-Plate-MIR-CP-Lot.xlsx');}
+const obs=new MutationObserver(()=>{const sec=$('output-section');
+ if(sec&&!sec.classList.contains('hidden')&&!$('download-complete-cp-btn')){
+  const b=document.createElement('button');b.id='download-complete-cp-btn';b.className='btn btn-primary';b.textContent='Download Complete Cutting Plan (Lotsheet/Angle/Plate/MIR/CP/Lot)';
+  b.onclick=downloadCP;const ref=$('download-xlsx-btn');if(ref)ref.after(b);}});
+document.addEventListener('DOMContentLoaded',()=>obs.observe(document.body,{attributes:true,subtree:true,attributeFilter:['class']}));
+window.__seTest={parseReq,unitWt};
+})();
+</script>
 </body>
 </html>
