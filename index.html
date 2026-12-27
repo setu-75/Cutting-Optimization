@@ -6,7 +6,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <meta name="co-version" content="20261227-1304">
+    <meta name="co-version" content="20261227-1312">
     <style>
       html{background:#0F1F2E}
       body{opacity:0}
@@ -20,7 +20,7 @@
        used to show the old UI for ~1s. Hide the page until DOMContentLoaded,
        check version.json (no-store) and reload once with ?v=<new> if stale. */
     (function(){
-      var CO_VERSION="20261227-1304";
+      var CO_VERSION="20261227-1312";
       window.CO_VERSION=CO_VERSION;
       var revealed=false;
       function reveal(){ if(revealed) return; revealed=true; document.documentElement.classList.add('co-ready'); }
@@ -2468,7 +2468,18 @@ window.__seTest={parseReq,unitWt,downloadCP,downloadUpdatedStock};
             e.stopImmediatePropagation();
             var selects = table.querySelectorAll("thead select");
             var ix = {};
-            selects.forEach(function (s, i) { if (s.value) ix[s.value] = i; });
+            selects.forEach(function (s, i) {
+                var label = (s.options[s.selectedIndex] ? s.options[s.selectedIndex].textContent : "") + " " + s.value;
+                if (/angle size/i.test(label)) ix.size = i;
+                else if (/cut length|^length$/i.test(label.trim())) ix.length = i;
+                else if (/mark/i.test(label)) ix.mark = i;
+                else if (/quantity|qty/i.test(label)) ix.qty = i;
+                else if (/operation|^op$/i.test(label.trim())) ix.op = i;
+            });
+            if (ix.size == null) ix.size = 0;
+            if (ix.length == null) ix.length = 1;
+            if (ix.mark == null) ix.mark = 2;
+            if (ix.qty == null) ix.qty = 3;
             if (ix.size == null || ix.length == null || ix.mark == null || ix.qty == null) {
                 alert("Please map Angle Size, Cut Length, Mark No. and Quantity columns.");
                 return;
