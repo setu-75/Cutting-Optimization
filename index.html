@@ -6,7 +6,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <meta name="co-version" content="20261227-1219">
+    <meta name="co-version" content="20261227-1223">
     <style>
       html{background:#0F1F2E}
       body{opacity:0}
@@ -20,7 +20,7 @@
        used to show the old UI for ~1s. Hide the page until DOMContentLoaded,
        check version.json (no-store) and reload once with ?v=<new> if stale. */
     (function(){
-      var CO_VERSION="20261227-1219";
+      var CO_VERSION="20261227-1223";
       window.CO_VERSION=CO_VERSION;
       var revealed=false;
       function reveal(){ if(revealed) return; revealed=true; document.documentElement.classList.add('co-ready'); }
@@ -1067,18 +1067,18 @@
             var out = [];
             lines.forEach(function (line, li) {
                 var parts = line.indexOf("\t") >= 0 ? line.trim().split("\t").map(function (x) { return x.trim(); }) : line.trim().split(/\s+/);
-                if (kind === "cuts" && parts.length > 5 && line.indexOf("\t") < 0 && mapping.slice(0, 5).join(",") === "size,length,mark,qty,op") {
+                if (kind === "cuts" && parts.length > 5) {
                     if (/^(H|\(H\)|HT)$/i.test(parts[1])) { parts[0] += " " + parts[1]; parts.splice(1, 1); }
                     var qi2 = -1;
                     for (var k2 = 3; k2 < parts.length; k2++) { if (/^\d+(\.\d+)?$/.test(parts[k2])) { qi2 = k2; break; } }
-                    if (qi2 > 3) parts = [parts[0], parts[1], parts.slice(2, qi2).join(" "), parts[qi2], parts.slice(qi2 + 1).join(" ")];
+                    if (qi2 > 3) parts = [parts[0], parts[1], parts.slice(2, qi2).join(" ")].concat(parts.slice(qi2));
                 }
                 function val(f) { var ix = idx[f]; return ix === undefined ? undefined : parts[ix]; }
                 var len = parseFloat(val("length"));
                 var qty = parseInt(val("qty"), 10);
                 if (li === 0 && (isNaN(len) || isNaN(qty))) return; // header row from Excel
                 if (kind === "cuts") {
-                    out.push([val("size") || "", val("length") || "", val("mark") || "", val("qty") || "", val("op") || ""].join("\t").replace(/\t+$/, ""));
+                    out.push([val("size") || "", val("length") || "", (val("mark") || "").replace(/^([A-Za-z]{1,4}\d+)_([A-Za-z0-9]+-\d+)$/, "$1 $2"), val("qty") || "", val("op") || ""].join("\t").replace(/\t+$/, ""));
                 } else {
                     out.push([val("size") || "", val("length") || "", val("qty") || ""].join("\t"));
                 }
@@ -1125,11 +1125,11 @@
                 }
                 var sample = lines.slice(0, 5).map(function (l) {
                     var parts = l.indexOf("\t") >= 0 ? l.trim().split("\t").map(function (x) { return x.trim(); }) : l.trim().split(/\s+/);
-                    if (kind === "cuts" && parts.length > 5 && l.indexOf("\t") < 0) {
+                    if (kind === "cuts" && parts.length > 5) {
                         if (/^(H|\(H\)|HT)$/i.test(parts[1])) { parts[0] += " " + parts[1]; parts.splice(1, 1); }
                         var qi3 = -1;
                         for (var k3 = 3; k3 < parts.length; k3++) { if (/^\d+(\.\d+)?$/.test(parts[k3])) { qi3 = k3; break; } }
-                        if (qi3 > 3) parts = [parts[0], parts[1], parts.slice(2, qi3).join(" "), parts[qi3], parts.slice(qi3 + 1).join(" ")];
+                        if (qi3 > 3) parts = [parts[0], parts[1], parts.slice(2, qi3).join(" ")].concat(parts.slice(qi3));
                     }
                     return parts;
                 });
@@ -2389,5 +2389,74 @@ document.addEventListener('DOMContentLoaded',()=>obs.observe(document.body,{attr
 window.__seTest={parseReq,unitWt,downloadCP,downloadUpdatedStock};
 })();
 </script>
+
+    <script>
+    // Large-mark paste fix (2026-12-27): Excel paste is TAB-separated, e.g.
+    // 55X55X4<TAB>2461<TAB>GA196<TAB>2D1-1492<TAB>4<TAB>3<TAB>12...
+    // The mark "GA196 2D1-1492" must be ONE column in Column Mapping.
+    // Merge it in the clipboard text (capture phase, before the mapping
+    // popup reads it); all other columns are preserved unchanged.
+    (function () {
+        function mergeMarkRow(line) {
+            var hasTab = line.indexOf("\t") >= 0;
+            var parts = hasTab ? line.split("\t").map(function (x) { return x.trim(); })
+                               : line.trim().split(/\s+/);
+            if (parts.length < 5) return line;
+            // size, numeric length, GA196, 2D1-1492, numeric...
+            if (/^\d+\s*[xX]\s*\d+\s*[xX]\s*\d+/.test(parts[0]) &&
+                /^\d+(\.\d+)?$/.test(parts[1]) &&
+                /^[A-Za-z]{1,4}\d+$/.test(parts[2]) &&
+                /^[A-Za-z0-9]+-\d+$/.test(parts[3])) {
+                parts = [parts[0], parts[1], parts[2] + "_" + parts[3]].concat(parts.slice(4));
+                return parts.join("\t");
+            }
+            return line;
+        }
+        document.addEventListener("paste", function (e) {
+            var ta = e.target;
+            if (!ta || ta.id !== "bulk-cut-pieces-input") return;
+            var text = "";
+            try { text = (e.clipboardData || window.clipboardData).getData("text"); } catch (err) {}
+            if (!text) return;
+            var lines = text.split(/\r?\n/);
+            var changed = false;
+            var out = lines.map(function (l) {
+                var m = mergeMarkRow(l);
+                if (m !== l) changed = true;
+                return m;
+            });
+            if (!changed) return;
+            var merged = out.join("\n");
+            try {
+                e.clipboardData.setData("text/plain", merged);
+                e.clipboardData.setData("text", merged);
+            } catch (err) {}
+            // If setData did not stick, insert merged text ourselves and
+            // stop the popup from reading the unmerged clipboard.
+            var check = "";
+            try { check = e.clipboardData.getData("text"); } catch (err) {}
+            if (check !== merged) {
+                e.preventDefault();
+                e.stopPropagation();
+                var start = ta.selectionStart || 0, end = ta.selectionEnd || 0;
+                ta.value = ta.value.slice(0, start) + merged + ta.value.slice(end);
+                ta.dispatchEvent(new Event("input", { bubbles: true }));
+                ta.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+        }, true);
+        document.addEventListener("click", function (e) {
+            if (!e.target.closest || !e.target.closest("#mapping-confirm-btn")) return;
+            setTimeout(function () {
+                var ta = document.getElementById("bulk-cut-pieces-input");
+                if (!ta) return;
+                ta.value = ta.value.split(/\r?\n/).map(function (l) {
+                    var p = l.split("\t");
+                    if (p.length > 2) p[2] = p[2].replace(/^([A-Za-z]{1,4}\d+)_([A-Za-z0-9]+-\d+)$/, "$1 $2");
+                    return p.join("\t");
+                }).join("\n");
+            }, 400);
+        }, true);
+    })();
+    </script>
 </body>
 </html>
