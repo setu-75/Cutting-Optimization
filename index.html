@@ -6,7 +6,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <meta name="co-version" content="20261227-1428">
+    <meta name="co-version" content="20261227-1518">
     <style>
       html{background:#0F1F2E}
       body{opacity:0}
@@ -20,7 +20,7 @@
        used to show the old UI for ~1s. Hide the page until DOMContentLoaded,
        check version.json (no-store) and reload once with ?v=<new> if stale. */
     (function(){
-      var CO_VERSION="20261227-1428";
+      var CO_VERSION="20261227-1518";
       window.CO_VERSION=CO_VERSION;
       var revealed=false;
       function reveal(){ if(revealed) return; revealed=true; document.documentElement.classList.add('co-ready'); }
@@ -2515,12 +2515,17 @@ window.__seTest={parseReq,unitWt,downloadCP,downloadUpdatedStock};
             if (!ta) return false;
             if (targetId === "bulk-stock-angles-input") {
                 if (e) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); }
-                var srows = Array.prototype.map.call(
+                // Core mapping preview shows only first 5 rows; read FULL
+                // pasted stock text so all rows survive Confirm.
+                var ssrc = storedPastes[targetId] || ta.value;
+                var srows = parseRows(ssrc).rows;
+                var trows = Array.prototype.map.call(
                     table.querySelectorAll("tbody tr"), function (r) {
                         return Array.prototype.map.call(r.children, function (c) {
                             return c.textContent.trim();
                         });
                     });
+                if (trows.length > srows.length) srows = trows;
                 var six = {};
                 table.querySelectorAll("thead select").forEach(function (sel, i) {
                     var v = (sel.value || "").toLowerCase();
@@ -2617,12 +2622,7 @@ window.__seTest={parseReq,unitWt,downloadCP,downloadUpdatedStock};
                     storedPastes["bulk-cut-pieces-input"] = storedPastes["bulk-cut-pieces-input"] || document.getElementById("bulk-cut-pieces-input").value;
                     var ta = document.getElementById("bulk-cut-pieces-input");
                     var table = document.getElementById("mapping-table");
-                    var rows = Array.prototype.map.call(
-                        table.querySelectorAll("tbody tr"), function (r) {
-                            return Array.prototype.map.call(r.children, function (c) {
-                                return c.textContent.trim();
-                            });
-                        });
+                    var rows = parseRows(storedPastes["bulk-cut-pieces-input"] || ta.value).rows;
                     var selects = table.querySelectorAll("thead select");
                     var ix = {};
                     selects.forEach(function (sel, i) {
