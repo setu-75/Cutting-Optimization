@@ -6,7 +6,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <meta name="co-version" content="20261227-1322">
+    <meta name="co-version" content="20261227-1416">
     <style>
       html{background:#0F1F2E}
       body{opacity:0}
@@ -20,7 +20,7 @@
        used to show the old UI for ~1s. Hide the page until DOMContentLoaded,
        check version.json (no-store) and reload once with ?v=<new> if stale. */
     (function(){
-      var CO_VERSION="20261227-1322";
+      var CO_VERSION="20261227-1416";
       window.CO_VERSION=CO_VERSION;
       var revealed=false;
       function reveal(){ if(revealed) return; revealed=true; document.documentElement.classList.add('co-ready'); }
@@ -2410,9 +2410,12 @@ window.__seTest={parseReq,unitWt,downloadCP,downloadUpdatedStock};
         function parseRows(text) {
             var matched = false;
             var rows = text.split(/\r?\n/).filter(function (l) { return l.trim(); }).map(function (l) {
-                var cells = l.indexOf("\t") >= 0
-                    ? l.split("\t").map(function (x) { return x.trim(); })
-                    : l.trim().split(/\s+/);
+                // Align with the core mapping table, which whitespace-splits
+                // (blank Excel columns vanish, "GA196 2D1-41" becomes two
+                // cells). Tab-splitting here kept the blank column, so the
+                // select indices pointed at the wrong cells for Setu's full
+                // 11-column paste (mark blank, qty = sets column).
+                var cells = l.trim().split(/\s+/);
                 for (var ci = 0; ci < cells.length; ci++) {
                     if (MARK_SPACE.test(cells[ci] || "")) { matched = true; break; }
                     if (MARK_A.test(cells[ci] || "") && MARK_B.test(cells[ci + 1] || "")) {
@@ -2429,11 +2432,14 @@ window.__seTest={parseReq,unitWt,downloadCP,downloadUpdatedStock};
             var table = document.getElementById("mapping-table");
             if (!table) return;
             var rows = table.querySelectorAll("tbody tr");
-            if (!rows.length || rows[0].children.length < 4) return;
+            if (!rows.length) return;
             var mi = -1;
-            for (var ci = 0; ci < rows[0].children.length - 1; ci++) {
-                if (MARK_A.test(rows[0].children[ci].textContent.trim()) &&
-                    MARK_B.test(rows[0].children[ci + 1].textContent.trim())) { mi = ci; break; }
+            // Scan every preview row: a pasted header row must not hide it.
+            for (var ri = 0; ri < rows.length && mi < 0; ri++) {
+                for (var ci = 0; ci < rows[ri].children.length - 1; ci++) {
+                    if (MARK_A.test(rows[ri].children[ci].textContent.trim()) &&
+                        MARK_B.test(rows[ri].children[ci + 1].textContent.trim())) { mi = ci; break; }
+                }
             }
             if (mi < 0) return;
             rows.forEach(function (r) {
