@@ -6,7 +6,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <meta name="co-version" content="20261227-1235">
+    <meta name="co-version" content="20261227-1304">
     <style>
       html{background:#0F1F2E}
       body{opacity:0}
@@ -20,7 +20,7 @@
        used to show the old UI for ~1s. Hide the page until DOMContentLoaded,
        check version.json (no-store) and reload once with ?v=<new> if stale. */
     (function(){
-      var CO_VERSION="20261227-1235";
+      var CO_VERSION="20261227-1304";
       window.CO_VERSION=CO_VERSION;
       var revealed=false;
       function reveal(){ if(revealed) return; revealed=true; document.documentElement.classList.add('co-ready'); }
@@ -2391,113 +2391,136 @@ window.__seTest={parseReq,unitWt,downloadCP,downloadUpdatedStock};
 </script>
 
     <script>
-    // Large-mark paste fix (2026-12-27): Excel paste is TAB-separated, e.g.
-    // 55X55X4<TAB>2461<TAB>GA196<TAB>2D1-1492<TAB>4<TAB>3<TAB>12...
-    // The mark "GA196 2D1-1492" must be ONE column in Column Mapping.
-    // Merge it in the clipboard text (capture phase, before the mapping
-    // popup reads it); all other columns are preserved unchanged.
+    // Rev3 (2026-12-27): mark with a space, e.g. "GA196 2D1-41", must survive
+    // paste + Column Mapping + Optimize WITHOUT underscore and without row
+    // merging / qty change. The core parser splits on whitespace, so:
+    //  - mapping table display merges the two mark cells with a real space;
+    //  - Confirm Mapping is handled here from the original pasted rows
+    //    (tab cells intact), preserving every row and the mapped qty column;
+    //  - only while the core optimizer reads the textarea is the mark space
+    //    temporarily encoded, then restored; results/download DOM is
+    //    normalised back to a real space before the user sees/downloads it.
     (function () {
-        function mergeMarkRow(line) {
-            var hasTab = line.indexOf("\t") >= 0;
-            var parts = hasTab ? line.split("\t").map(function (x) { return x.trim(); })
-                               : line.trim().split(/\s+/);
-            if (parts.length < 5) return line;
-            // size, numeric length, GA196, 2D1-1492, numeric...
-            if (/^\d+\s*[xX]\s*\d+\s*[xX]\s*\d+/.test(parts[0]) &&
-                /^\d+(\.\d+)?$/.test(parts[1]) &&
-                /^[A-Za-z]{1,4}\d+$/.test(parts[2]) &&
-                /^[A-Za-z0-9]+-\d+$/.test(parts[3])) {
-                parts = [parts[0], parts[1], parts[2] + "_" + parts[3]].concat(parts.slice(4));
-                return parts.join("\t");
-            }
-            return line;
-        }
-        document.addEventListener("paste", function (e) {
-            var ta = e.target;
-            if (!ta || ta.id !== "bulk-cut-pieces-input") return;
-            var text = "";
-            try { text = (e.clipboardData || window.clipboardData).getData("text"); } catch (err) {}
-            if (!text) return;
-            var lines = text.split(/\r?\n/);
-            var changed = false;
-            var out = lines.map(function (l) {
-                var m = mergeMarkRow(l);
-                if (m !== l) changed = true;
-                return m;
+        var SIZE = /^\d+\s*[xX]\s*\d+\s*[xX]\s*\d+/;
+        var MARK_A = /^[A-Za-z]{1,4}\d+$/;
+        var MARK_B = /^[A-Za-z0-9]+-\d+[A-Za-z]?$/;
+        var MARK_SPACE = /^([A-Za-z]{1,4}\d+) ([A-Za-z0-9]+-\d+[A-Za-z]?)$/;
+        var MARK_ENC = /^([A-Za-z]{1,4}\d+)_([A-Za-z0-9]+-\d+[A-Za-z]?)$/;
+
+        function parseRows(text) {
+            var matched = false;
+            var rows = text.split(/\r?\n/).filter(function (l) { return l.trim(); }).map(function (l) {
+                var cells = l.indexOf("\t") >= 0
+                    ? l.split("\t").map(function (x) { return x.trim(); })
+                    : l.trim().split(/\s+/);
+                if (cells.length >= 4 && SIZE.test(cells[0]) && /^\d+(\.\d+)?$/.test(cells[1])) {
+                    if (MARK_SPACE.test(cells[2] || "")) matched = true;
+                    else if (MARK_A.test(cells[2] || "") && MARK_B.test(cells[3] || "")) {
+                        cells = cells.slice(0, 2).concat([cells[2] + " " + cells[3]], cells.slice(4));
+                        matched = true;
+                    }
+                }
+                return cells;
             });
-            if (!changed) return;
-            var merged = out.join("\n");
-            try {
-                e.clipboardData.setData("text/plain", merged);
-                e.clipboardData.setData("text", merged);
-            } catch (err) {}
-            // If setData did not stick, insert merged text ourselves and
-            // stop the popup from reading the unmerged clipboard.
-            var check = "";
-            try { check = e.clipboardData.getData("text"); } catch (err) {}
-            if (check !== merged) {
-                e.preventDefault();
-                e.stopPropagation();
-                var start = ta.selectionStart || 0, end = ta.selectionEnd || 0;
-                ta.value = ta.value.slice(0, start) + merged + ta.value.slice(end);
-                ta.dispatchEvent(new Event("input", { bubbles: true }));
-                ta.dispatchEvent(new Event("change", { bubbles: true }));
-            }
-        }, true);
+            return { rows: rows, matched: matched };
+        }
+
+        function fixMappingTable() {
+            var table = document.getElementById("mapping-table");
+            if (!table) return;
+            var rows = table.querySelectorAll("tbody tr");
+            if (!rows.length || rows[0].children.length < 4) return;
+            if (!MARK_A.test(rows[0].children[2].textContent.trim())) return;
+            if (!MARK_B.test(rows[0].children[3].textContent.trim())) return;
+            rows.forEach(function (r) {
+                if (r.children.length > 3) {
+                    r.children[2].textContent = r.children[2].textContent.trim() + " " + r.children[3].textContent.trim();
+                    r.children[3].remove();
+                }
+            });
+            var hr = table.querySelector("thead tr");
+            if (hr && hr.children.length > 3) hr.children[3].remove();
+        }
+
+        function normaliseResults() {
+            document.querySelectorAll("#optimization-results td, #layout-list td, #excel-viewer td").forEach(function (td) {
+                var t = td.textContent.trim();
+                if (MARK_ENC.test(t)) td.textContent = t.replace(MARK_ENC, "$1 $2");
+            });
+        }
+
+        var obs = new MutationObserver(function () { fixMappingTable(); normaliseResults(); });
+        document.addEventListener("DOMContentLoaded", function () {
+            obs.observe(document.body, { childList: true, subtree: true });
+            fixMappingTable();
+        });
+
+        // Confirm Mapping: build canonical rows ourselves, no merging.
         document.addEventListener("click", function (e) {
             if (!e.target.closest || !e.target.closest("#mapping-confirm-btn")) return;
-            setTimeout(function () {
-                var ta = document.getElementById("bulk-cut-pieces-input");
-                if (!ta) return;
-                ta.value = ta.value.split(/\r?\n/).map(function (l) {
-                    var p = l.split("\t");
-                    if (p.length > 2) p[2] = p[2].replace(/^([A-Za-z]{1,4}\d+)_([A-Za-z0-9]+-\d+)$/, "$1 $2");
-                    return p.join("\t");
-                }).join("\n");
-            }, 400);
+            var ta = document.getElementById("bulk-cut-pieces-input");
+            var table = document.getElementById("mapping-table");
+            if (!ta || !table) return;
+            var parsed = parseRows(ta.value);
+            if (!parsed.matched) return; // not space-mark data: core handles it
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            var selects = table.querySelectorAll("thead select");
+            var ix = {};
+            selects.forEach(function (s, i) { if (s.value) ix[s.value] = i; });
+            if (ix.size == null || ix.length == null || ix.mark == null || ix.qty == null) {
+                alert("Please map Angle Size, Cut Length, Mark No. and Quantity columns.");
+                return;
+            }
+            var out = ["Angle Size\tCut Length\tMark No.\tQuantity\tOperation"];
+            parsed.rows.forEach(function (cells) {
+                if (!SIZE.test(cells[ix.size] || "")) return; // skip header/junk
+                out.push([cells[ix.size], cells[ix.length], cells[ix.mark], cells[ix.qty],
+                          ix.op != null ? (cells[ix.op] || "") : ""].join("\t"));
+            });
+            ta.value = out.join("\n");
+            var modal = document.getElementById("mapping-modal");
+            if (modal) modal.style.display = "none";
         }, true);
-    })();
-    </script>
 
-    <script>
-    // Rev2: merge split mark directly in Column Mapping table + textarea input,
-    // regardless of paste path (paste/typing/upload/cache).
-    (function(){
-      function mergeText(txt){
-        return txt.split(/\r?\n/).map(function(l){
-          var hasTab=l.indexOf("\t")>=0;
-          var parts=hasTab?l.split("\t").map(function(x){return x.trim();}):l.trim().split(/\s+/);
-          if(parts.length>=5 && /^\d+\s*[xX]\s*\d+\s*[xX]\s*\d+/.test(parts[0]) && /^\d+(\.\d+)?$/.test(parts[1]) && /^[A-Za-z]{1,4}\d+$/.test(parts[2]) && /^[A-Za-z0-9]+-\d+$/.test(parts[3])){
-            parts=[parts[0],parts[1],parts[2]+"_"+parts[3]].concat(parts.slice(4));
-            return parts.join("\t");
-          }
-          return l;
-        }).join("\n");
-      }
-      document.addEventListener("input",function(e){
-        if(!e.target||e.target.id!=="bulk-cut-pieces-input")return;
-        var m=mergeText(e.target.value);
-        if(m!==e.target.value){var pos=e.target.selectionStart;e.target.value=m;try{e.target.setSelectionRange(pos,pos);}catch(_){}}
-      },true);
-      function fixTable(table){
-        if(!table)return;
-        var rows=table.querySelectorAll("tbody tr");
-        if(!rows.length)return;
-        var first=rows[0].children;
-        if(first.length<4)return;
-        if(!/^[A-Za-z]{1,4}\d+$/.test(first[2].textContent.trim()))return;
-        if(!/^[A-Za-z0-9]+-\d+$/.test(first[3].textContent.trim()))return;
-        rows.forEach(function(r){
-          if(r.children.length>3){r.children[2].textContent=r.children[2].textContent.trim()+"_"+r.children[3].textContent.trim();r.children[3].remove();}
-        });
-        var hr=table.querySelector("thead tr");
-        if(hr&&hr.children.length>3)hr.children[3].remove();
-      }
-      var obs=new MutationObserver(function(){
-        fixTable(document.getElementById("mapping-table"));
-        document.querySelectorAll("table").forEach(fixTable);
-      });
-      document.addEventListener("DOMContentLoaded",function(){obs.observe(document.body,{childList:true,subtree:true});fixTable(document.getElementById("mapping-table"));document.querySelectorAll("table").forEach(fixTable);setInterval(function(){fixTable(document.getElementById("mapping-table"));},300);});
+        // Optimize: encode mark space only while core reads the textarea.
+        // (First click is stopped by the Short/Excess handler, so this runs
+        // on the actual optimize click after that window.)
+        var restoreTimer = null;
+        function restoreTextarea() {
+            var ta = document.getElementById("bulk-cut-pieces-input");
+            if (!ta) return;
+            ta.value = ta.value.split(/\r?\n/).map(function (l) {
+                var p = l.split("\t");
+                if (p.length > 2 && MARK_ENC.test(p[2].trim())) p[2] = p[2].trim().replace(MARK_ENC, "$1 $2");
+                return p.join("\t");
+            }).join("\n");
+            normaliseResults();
+        }
+        document.addEventListener("click", function (e) {
+            if (!e.target.closest) return;
+            if (e.target.closest("#download-excel-btn,#download-xlsx-btn,#download-layouts-pdf-btn,#print-layouts-btn")) {
+                restoreTextarea();
+                return;
+            }
+            if (!e.target.closest("#optimize-btn,#deep-search-btn")) return;
+            var ta = document.getElementById("bulk-cut-pieces-input");
+            if (!ta) return;
+            var changed = false;
+            var encoded = ta.value.split(/\r?\n/).map(function (l) {
+                var p = l.split("\t");
+                if (p.length > 2 && MARK_SPACE.test(p[2].trim())) {
+                    p[2] = p[2].trim().replace(MARK_SPACE, "$1_$2");
+                    changed = true;
+                }
+                return p.join("\t");
+            }).join("\n");
+            if (!changed) return;
+            ta.value = encoded;
+            clearTimeout(restoreTimer);
+            restoreTimer = setTimeout(restoreTextarea, 1500);
+        }, true);
     })();
     </script>
 </body>
