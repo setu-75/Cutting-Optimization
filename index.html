@@ -6,7 +6,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <meta name="co-version" content="20261222-1624">
+    <meta name="co-version" content="20261227-1219">
     <style>
       html{background:#0F1F2E}
       body{opacity:0}
@@ -20,7 +20,7 @@
        used to show the old UI for ~1s. Hide the page until DOMContentLoaded,
        check version.json (no-store) and reload once with ?v=<new> if stale. */
     (function(){
-      var CO_VERSION="20261222-1624";
+      var CO_VERSION="20261227-1219";
       window.CO_VERSION=CO_VERSION;
       var revealed=false;
       function reveal(){ if(revealed) return; revealed=true; document.documentElement.classList.add('co-ready'); }
@@ -999,9 +999,16 @@
             var lines = trimmed.split(/\r?\n/);
             for (var i = 0; i < lines.length; i++) {
                 if (lines[i].trim() === "") continue;
-                var parts = lines[i].trim().split(/\s+/);
+                var parts = lines[i].indexOf("\t") >= 0 ? lines[i].trim().split("\t").map(function (x) { return x.trim(); }) : lines[i].trim().split(/\s+/);
                 if (kind === "cuts") {
                     if (parts.length < 4) return;
+                    // Large mark with a space (e.g. "GA196 2D1-1494") stays ONE column.
+                    if (parts.length > 5 && lines[i].indexOf("\t") < 0) {
+                        if (/^(H|\(H\)|HT)$/i.test(parts[1])) { parts[0] += " " + parts[1]; parts.splice(1, 1); }
+                        var qi = -1;
+                        for (var k = 3; k < parts.length; k++) { if (/^\d+(\.\d+)?$/.test(parts[k])) { qi = k; break; } }
+                        if (qi > 3) parts = [parts[0], parts[1], parts.slice(2, qi).join(" "), parts[qi], parts.slice(qi + 1).join(" ")];
+                    }
                     out.push(parts.slice(0, 5).join("\t"));
                 } else {
                     if (parts.length < 3) return;
@@ -1059,7 +1066,13 @@
             var lines = text.split(/\r?\n/).filter(function (l) { return l.trim() !== ""; });
             var out = [];
             lines.forEach(function (line, li) {
-                var parts = line.trim().split(/\s+/);
+                var parts = line.indexOf("\t") >= 0 ? line.trim().split("\t").map(function (x) { return x.trim(); }) : line.trim().split(/\s+/);
+                if (kind === "cuts" && parts.length > 5 && line.indexOf("\t") < 0 && mapping.slice(0, 5).join(",") === "size,length,mark,qty,op") {
+                    if (/^(H|\(H\)|HT)$/i.test(parts[1])) { parts[0] += " " + parts[1]; parts.splice(1, 1); }
+                    var qi2 = -1;
+                    for (var k2 = 3; k2 < parts.length; k2++) { if (/^\d+(\.\d+)?$/.test(parts[k2])) { qi2 = k2; break; } }
+                    if (qi2 > 3) parts = [parts[0], parts[1], parts.slice(2, qi2).join(" "), parts[qi2], parts.slice(qi2 + 1).join(" ")];
+                }
                 function val(f) { var ix = idx[f]; return ix === undefined ? undefined : parts[ix]; }
                 var len = parseFloat(val("length"));
                 var qty = parseInt(val("qty"), 10);
@@ -1110,7 +1123,16 @@
                     panel.appendChild(empty);
                     return;
                 }
-                var sample = lines.slice(0, 5).map(function (l) { return l.trim().split(/\s+/); });
+                var sample = lines.slice(0, 5).map(function (l) {
+                    var parts = l.indexOf("\t") >= 0 ? l.trim().split("\t").map(function (x) { return x.trim(); }) : l.trim().split(/\s+/);
+                    if (kind === "cuts" && parts.length > 5 && l.indexOf("\t") < 0) {
+                        if (/^(H|\(H\)|HT)$/i.test(parts[1])) { parts[0] += " " + parts[1]; parts.splice(1, 1); }
+                        var qi3 = -1;
+                        for (var k3 = 3; k3 < parts.length; k3++) { if (/^\d+(\.\d+)?$/.test(parts[k3])) { qi3 = k3; break; } }
+                        if (qi3 > 3) parts = [parts[0], parts[1], parts.slice(2, qi3).join(" "), parts[qi3], parts.slice(qi3 + 1).join(" ")];
+                    }
+                    return parts;
+                });
                 var numCols = Math.max.apply(null, sample.map(function (r) { return r.length; }));
                 numCols = Math.min(numCols, 10);
                 var table = document.createElement("table");
@@ -2033,7 +2055,7 @@ document.addEventListener('DOMContentLoaded',()=>{setTimeout(()=>{const toggles=
 (function(){
 const $=id=>document.getElementById(id);let bypass=false,adjustedRows=[];
 function parseReq(){const lines=$('bulk-cut-pieces-input').value.trim().split(/\n/).map(l=>l.trim()).filter(Boolean);if(!lines.length)return[];
- const split=l=>l.includes('\t')?l.split('\t'):l.includes(',')?l.split(','):l.includes(';')?l.split(';'):l.split(/\s+/);
+ const split=l=>{if(l.includes('\t'))return l.split('\t');if(l.includes(','))return l.split(',');if(l.includes(';'))return l.split(';');const p=l.trim().split(/\s+/);if(p.length>5){if(/^(H|\(H\)|HT)$/i.test(p[1])){p[0]+=' '+p[1];p.splice(1,1)}const qi=p.findIndex((x,i)=>i>=3&&/^\d+(\.\d+)?$/.test(x));if(qi>3)return[p[0],p[1],p.slice(2,qi).join(' '),p[qi],p.slice(qi+1).join(' ')]}return p};
  const head=split(lines[0]).map(x=>x.toLowerCase());
  const hasHead=head.some(h=>h.includes('size')||h.includes('length')||h.includes('mark')||h.includes('quant')||h.includes('qty'));
  const ix={size:0,len:1,mark:2,qty:3,op:4};if(hasHead)head.forEach((h,i)=>{if(h.includes('size'))ix.size=i;if(h.includes('length'))ix.len=i;if(h.includes('mark'))ix.mark=i;if(h.includes('quant')||h.includes('qty'))ix.qty=i;if(h.includes('oper'))ix.op=i});
