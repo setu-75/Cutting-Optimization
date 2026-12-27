@@ -6,7 +6,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <meta name="co-version" content="20261227-1223">
+    <meta name="co-version" content="20261227-1235">
     <style>
       html{background:#0F1F2E}
       body{opacity:0}
@@ -20,7 +20,7 @@
        used to show the old UI for ~1s. Hide the page until DOMContentLoaded,
        check version.json (no-store) and reload once with ?v=<new> if stale. */
     (function(){
-      var CO_VERSION="20261227-1223";
+      var CO_VERSION="20261227-1235";
       window.CO_VERSION=CO_VERSION;
       var revealed=false;
       function reveal(){ if(revealed) return; revealed=true; document.documentElement.classList.add('co-ready'); }
@@ -2456,6 +2456,48 @@ window.__seTest={parseReq,unitWt,downloadCP,downloadUpdatedStock};
                 }).join("\n");
             }, 400);
         }, true);
+    })();
+    </script>
+
+    <script>
+    // Rev2: merge split mark directly in Column Mapping table + textarea input,
+    // regardless of paste path (paste/typing/upload/cache).
+    (function(){
+      function mergeText(txt){
+        return txt.split(/\r?\n/).map(function(l){
+          var hasTab=l.indexOf("\t")>=0;
+          var parts=hasTab?l.split("\t").map(function(x){return x.trim();}):l.trim().split(/\s+/);
+          if(parts.length>=5 && /^\d+\s*[xX]\s*\d+\s*[xX]\s*\d+/.test(parts[0]) && /^\d+(\.\d+)?$/.test(parts[1]) && /^[A-Za-z]{1,4}\d+$/.test(parts[2]) && /^[A-Za-z0-9]+-\d+$/.test(parts[3])){
+            parts=[parts[0],parts[1],parts[2]+"_"+parts[3]].concat(parts.slice(4));
+            return parts.join("\t");
+          }
+          return l;
+        }).join("\n");
+      }
+      document.addEventListener("input",function(e){
+        if(!e.target||e.target.id!=="bulk-cut-pieces-input")return;
+        var m=mergeText(e.target.value);
+        if(m!==e.target.value){var pos=e.target.selectionStart;e.target.value=m;try{e.target.setSelectionRange(pos,pos);}catch(_){}}
+      },true);
+      function fixTable(table){
+        if(!table)return;
+        var rows=table.querySelectorAll("tbody tr");
+        if(!rows.length)return;
+        var first=rows[0].children;
+        if(first.length<4)return;
+        if(!/^[A-Za-z]{1,4}\d+$/.test(first[2].textContent.trim()))return;
+        if(!/^[A-Za-z0-9]+-\d+$/.test(first[3].textContent.trim()))return;
+        rows.forEach(function(r){
+          if(r.children.length>3){r.children[2].textContent=r.children[2].textContent.trim()+"_"+r.children[3].textContent.trim();r.children[3].remove();}
+        });
+        var hr=table.querySelector("thead tr");
+        if(hr&&hr.children.length>3)hr.children[3].remove();
+      }
+      var obs=new MutationObserver(function(){
+        fixTable(document.getElementById("mapping-table"));
+        document.querySelectorAll("table").forEach(fixTable);
+      });
+      document.addEventListener("DOMContentLoaded",function(){obs.observe(document.body,{childList:true,subtree:true});fixTable(document.getElementById("mapping-table"));document.querySelectorAll("table").forEach(fixTable);setInterval(function(){fixTable(document.getElementById("mapping-table"));},300);});
     })();
     </script>
 </body>
