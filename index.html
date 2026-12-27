@@ -6,7 +6,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <meta name="co-version" content="20261227-1422">
+    <meta name="co-version" content="20261227-1428">
     <style>
       html{background:#0F1F2E}
       body{opacity:0}
@@ -20,7 +20,7 @@
        used to show the old UI for ~1s. Hide the page until DOMContentLoaded,
        check version.json (no-store) and reload once with ?v=<new> if stale. */
     (function(){
-      var CO_VERSION="20261227-1422";
+      var CO_VERSION="20261227-1428";
       window.CO_VERSION=CO_VERSION;
       var revealed=false;
       function reveal(){ if(revealed) return; revealed=true; document.documentElement.classList.add('co-ready'); }
@@ -2469,13 +2469,25 @@ window.__seTest={parseReq,unitWt,downloadCP,downloadUpdatedStock};
         // any document/button handler the core registered; the confirm
         // button is also cloned to strip core listeners entirely, and a
         // guard restores our canonical value if anything overwrites it.
-        var storedPaste = "";
+        var storedPastes = { "bulk-cut-pieces-input": "", "bulk-stock-angles-input": "" };
+        var mappingTargetId = "bulk-cut-pieces-input";
         window.addEventListener("paste", function (e) {
             try {
                 var t = e.clipboardData && e.clipboardData.getData("text");
-                if (t && parseRows(t).matched) storedPaste = t;
+                var tid = e.target && e.target.id;
+                if (tid === "bulk-cut-pieces-input" || tid === "bulk-stock-angles-input") {
+                    mappingTargetId = tid;
+                    if (t) storedPastes[tid] = t;
+                }
             } catch (err) {}
         }, true);
+        ["focusin", "input"].forEach(function (ev) {
+            window.addEventListener(ev, function (e) {
+                var tid = e.target && e.target.id;
+                if (tid === "bulk-cut-pieces-input" || tid === "bulk-stock-angles-input")
+                    mappingTargetId = tid;
+            }, true);
+        });
 
         function closeMappingModal() {
             var modal = document.getElementById("mapping-modal");
@@ -2485,11 +2497,57 @@ window.__seTest={parseReq,unitWt,downloadCP,downloadUpdatedStock};
         }
 
         function handleConfirm(e) {
-            var ta = document.getElementById("bulk-cut-pieces-input");
             var table = document.getElementById("mapping-table");
-            if (!ta || !table) return false;
+            if (!table) return false;
+            // Isolate per textarea: stock mapping must never rewrite
+            // Required, and vice versa. Stock selects carry Stock labels
+            // and no Mark field; last pasted/focused box is the fallback.
+            var selLabels = Array.prototype.map.call(
+                table.querySelectorAll("thead select"), function (sel) {
+                    return ((sel.options[sel.selectedIndex] ?
+                        sel.options[sel.selectedIndex].textContent : "") +
+                        " " + (sel.value || "")).toLowerCase();
+                }).join(" | ");
+            var isStock = /stock/.test(selLabels) && !/mark/.test(selLabels);
+            var targetId = isStock ? "bulk-stock-angles-input"
+                : (/mark/.test(selLabels) ? "bulk-cut-pieces-input" : mappingTargetId);
+            var ta = document.getElementById(targetId);
+            if (!ta) return false;
+            if (targetId === "bulk-stock-angles-input") {
+                if (e) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); }
+                var srows = Array.prototype.map.call(
+                    table.querySelectorAll("tbody tr"), function (r) {
+                        return Array.prototype.map.call(r.children, function (c) {
+                            return c.textContent.trim();
+                        });
+                    });
+                var six = {};
+                table.querySelectorAll("thead select").forEach(function (sel, i) {
+                    var v = (sel.value || "").toLowerCase();
+                    var label = ((sel.options[sel.selectedIndex] ?
+                        sel.options[sel.selectedIndex].textContent : "") + " " + v).toLowerCase();
+                    if (v === "size" || /angle size/.test(label)) six.size = i;
+                    else if (v === "length" || /stock length|length/.test(label)) six.length = i;
+                    else if (v === "qty" || /quantity|qty/.test(label)) six.qty = i;
+                });
+                if (six.size == null) six.size = 0;
+                if (six.length == null) six.length = 1;
+                if (six.qty == null) six.qty = 2;
+                var sout = ["Stock Angle Size\tStock Length\tQuantity"];
+                srows.forEach(function (cells) {
+                    if (!SIZE.test(cells[six.size] || "")) return;
+                    sout.push([cells[six.size], cells[six.length], cells[six.qty]].join("\t"));
+                });
+                if (sout.length > 1) {
+                    ta.value = sout.join("\n");
+                    ta.dispatchEvent(new Event("input", { bubbles: true }));
+                }
+                closeMappingModal();
+                return true;
+            }
             var parsed = parseRows(ta.value);
-            if (!parsed.matched && storedPaste) parsed = parseRows(storedPaste);
+            if (!parsed.matched && storedPastes[targetId]) parsed = parseRows(storedPastes[targetId]);
+
             if (!parsed.matched) {
                 // Table itself may show the merged mark even if textarea was
                 // already mangled by the core paste handler.
@@ -2556,7 +2614,7 @@ window.__seTest={parseReq,unitWt,downloadCP,downloadUpdatedStock};
                 if (!handleConfirm(e)) {
                     // Non space-mark data: fall through is impossible (core
                     // listener stripped), so handle generically the same way.
-                    storedPaste = storedPaste || document.getElementById("bulk-cut-pieces-input").value;
+                    storedPastes["bulk-cut-pieces-input"] = storedPastes["bulk-cut-pieces-input"] || document.getElementById("bulk-cut-pieces-input").value;
                     var ta = document.getElementById("bulk-cut-pieces-input");
                     var table = document.getElementById("mapping-table");
                     var rows = Array.prototype.map.call(
